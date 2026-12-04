@@ -1,0 +1,410 @@
+%% 校园快递驿站包裹管理系统 —— 分析类总图（Mermaid classDiagram）
+%% 版本：v0.2 配套；边界类 BC-01—BC-13 未列入本总图，见分析模型图 3-2—3-7
+%% 说明：实体/枚举描述静态结构，控制类用 ..> 表示依赖；未使用激活条等设计级元素
+classDiagram
+    direction LR
+
+    %% ==================== 实体类 ====================
+    class User {
+        <<entity>>
+        -String userId
+        -String name
+        -String phoneEnc
+        -String status
+        +maskedPhone() String
+        +authenticate(credential) boolean
+    }
+
+    class Role {
+        <<entity>>
+        -String roleCode
+        -String permissions
+        +hasPermission(code) boolean
+    }
+
+    class Parcel {
+        <<entity>>
+        -String parcelId
+        -String waybillNo
+        -ParcelStatus status
+        -String pickupCode
+        -Date storageDeadline
+        -String sizeType
+        +shelve(location) void
+        +moveTo(location) void
+        +checkout(credential) void
+        +markOverdue() void
+        +returnToSender(reason) void
+    }
+
+    class Location {
+        <<entity>>
+        -String locationCode
+        -LocationType type
+        -int capacity
+        -int occupancy
+        +canHold(parcel) boolean
+        +occupy(parcel) void
+        +release(parcel) void
+    }
+
+    class LocationChange {
+        <<entity>>
+        -String changeId
+        -String fromLocation
+        -String toLocation
+        -String reason
+        -Date changedAt
+        +record() void
+    }
+
+    class PickupAuthorization {
+        <<entity>>
+        -String authorizationId
+        -String codeDigest
+        -Date validFrom
+        -Date validTo
+        -AuthStatus status
+        -String proxyId
+        +issue() void
+        +revoke() void
+        +verify(code) boolean
+        +markUsed() void
+    }
+
+    class OutboundRecord {
+        <<entity>>
+        -String recordId
+        -String credentialType
+        -String credentialId
+        -String idempotencyKey
+        -Date occurredAt
+        +create(idemKey) void
+    }
+
+    class Notification {
+        <<entity>>
+        -String notificationId
+        -String channel
+        -String template
+        -NotificationStatus status
+        -int retryCount
+        +send() void
+        +retry() void
+        +markDelivered() void
+    }
+
+    class AppealTicket {
+        <<entity>>
+        -String ticketNo
+        -String type
+        -AppealStatus status
+        -String assigneeId
+        -String conclusion
+        +accept() void
+        +transfer() void
+        +close(conclusion) void
+    }
+
+    class ExceptionRecord {
+        <<entity>>
+        -String exceptionId
+        -ExceptionType type
+        -String measures
+        -String result
+        +register() void
+    }
+
+    class OverdueAction {
+        <<entity>>
+        -String actionId
+        -int overdueDays
+        -OverdueActionType actionType
+        -String channel
+        -Date createdAt
+        +record() void
+    }
+
+    class ShiftSchedule {
+        <<entity>>
+        -String shiftId
+        -Date workDate
+        -String timeSlot
+        -String staffId
+        -String post
+        +publish() void
+    }
+
+    class AuditLog {
+        <<entity>>
+        -String logId
+        -String operation
+        -String target
+        -String operatorId
+        -Date createdAt
+        +append() void
+    }
+
+    class StationLoad {
+        <<entity>>
+        -Date snapshotAt
+        -int onSiteCount
+        -int queueEstimate
+        -String source
+        +snapshot() void
+    }
+
+    %% ==================== 枚举 ====================
+    class ParcelStatus {
+        <<enumeration>>
+        IN_TRANSIT
+        ARRIVED
+        STORED
+        PICKED_UP
+        OVERDUE
+        RETURNED
+    }
+
+    class AuthStatus {
+        <<enumeration>>
+        VALID
+        USED
+        REVOKED
+        EXPIRED
+    }
+
+    class AppealStatus {
+        <<enumeration>>
+        PENDING
+        PROCESSING
+        TO_CONFIRM
+        CLOSED
+        REJECTED
+    }
+
+    class NotificationStatus {
+        <<enumeration>>
+        PENDING
+        SENT
+        DELIVERED
+        UNDELIVERED
+        RETRIED
+    }
+
+    class RoleCode {
+        <<enumeration>>
+        STUDENT
+        PROXY
+        STAFF
+        MASTER
+    }
+
+    class LocationType {
+        <<enumeration>>
+        SHELF
+        LARGE_ITEM
+        OVERDUE_AREA
+    }
+
+    class ExceptionType {
+        <<enumeration>>
+        WRONG_PICKUP
+        MISSED_SCAN
+        DAMAGED
+        LOST
+    }
+
+    class OverdueActionType {
+        <<enumeration>>
+        REMIND
+        MOVE
+        RETURN
+    }
+
+    %% ==================== 控制类 ====================
+    class LoginController {
+        <<control>>
+        +authenticate(credential) boolean
+        +createSession() void
+        +loadPermissions(user) void
+    }
+
+    class AccountController {
+        <<control>>
+        +createStaff(account) void
+        +disableStaff(account) void
+        +assignRole(account, role) void
+    }
+
+    class InboundController {
+        <<control>>
+        +register(waybillNo) Parcel
+        +checkDuplicate(waybillNo) boolean
+        +reprintCode(parcel) void
+    }
+
+    class LocationController {
+        <<control>>
+        +recommendLocation(parcel) Location
+        +shelve(parcel, location) void
+        +move(parcel, newLocation) void
+    }
+
+    class ParcelQueryController {
+        <<control>>
+        +myParcels(user) List
+        +lookup(code) Parcel
+        +timeline(parcel) List
+        +stationLoad() StationLoad
+    }
+
+    class NotificationController {
+        <<control>>
+        +send(notification) void
+        +retry(notification) void
+        +markDelivered(notification) void
+    }
+
+    class OutboundController {
+        <<control>>
+        +checkout(parcel, credential) void
+        +remainingCount(recipient) int
+    }
+
+    class OwnershipVerifier {
+        <<control>>
+        +verify(credential, parcel) boolean
+        +idempotencyKey(credential, parcel) String
+    }
+
+    class AuthorizationController {
+        <<control>>
+        +issue(parcel, proxy, validTo) PickupAuthorization
+        +revoke(authorization) void
+        +verifyCode(code, parcel) boolean
+    }
+
+    class AppealController {
+        <<control>>
+        +submitAppeal(parcel, type) AppealTicket
+        +accept(ticket) void
+        +approve(ticket, conclusion) void
+        +registerException(parcel, type) ExceptionRecord
+    }
+
+    class OverdueController {
+        <<control>>
+        +buildList(deadline) List
+        +batchRemind(parcels) void
+        +registerReturn(parcel, reason) void
+    }
+
+    class DashboardController {
+        <<control>>
+        +aggregateMetrics() Map
+        +staffStats(staff) Map
+        +maintainShift(schedule) void
+    }
+
+    %% ==================== 服务类 ====================
+    class PickupCodeGenerator {
+        <<service>>
+        +generate(parcel) String
+        +ensureUnique(code) boolean
+    }
+
+    class LocationAllocator {
+        <<service>>
+        +recommend(parcel) Location
+        +canHold(location, parcel) boolean
+    }
+
+    class IdempotencyService {
+        <<service>>
+        +generateKey(credential, parcel) String
+        +deduplicate(key) boolean
+    }
+
+    %% ==================== 实体关系 ====================
+    User "1" --> "0..*" Parcel : 收件
+    User "0..*" --> "0..*" Role : 拥有
+    User "1" --> "0..*" ShiftSchedule : 排班
+    User "1" --> "0..*" AuditLog : 操作
+
+    Parcel "*" --> "1" Location : 当前库位
+    Parcel "1" --> "0..*" LocationChange : 位置历史
+    Parcel "1" --> "0..*" PickupAuthorization : 授权
+    Parcel "1" --> "0..1" OutboundRecord : 出库
+    Parcel "1" --> "0..*" Notification : 通知
+    Parcel "1" --> "0..*" AppealTicket : 申诉
+    Parcel "1" --> "0..*" ExceptionRecord : 异常
+    Parcel "1" --> "0..*" OverdueAction : 滞留操作
+    PickupAuthorization "0..1" --> "0..1" OutboundRecord : 凭证
+    AppealTicket "0..1" --> "0..*" ExceptionRecord : 成立生成
+
+    %% ==================== 枚举引用 ====================
+    Parcel --> ParcelStatus : 状态
+    PickupAuthorization --> AuthStatus : 状态
+    AppealTicket --> AppealStatus : 状态
+    Notification --> NotificationStatus : 状态
+    Role --> RoleCode : 编码
+    Location --> LocationType : 类型
+    ExceptionRecord --> ExceptionType : 类型
+    OverdueAction --> OverdueActionType : 动作
+
+    %% ==================== 控制类/服务依赖 ====================
+    LoginController --> User : 认证
+    LoginController --> Role : 加载权限
+    LoginController ..> AuditLog : 登录日志
+
+    AccountController --> User : 维护
+    AccountController --> Role : 分配
+    AccountController ..> AuditLog : 操作日志
+
+    InboundController --> Parcel : 创建
+    InboundController ..> PickupCodeGenerator : 生成取件码
+    InboundController ..> AuditLog : 入库日志
+
+    LocationController --> Parcel : 上架/移位
+    LocationController --> Location : 校验
+    LocationController --> LocationChange : 记录
+    LocationController ..> LocationAllocator : 推荐库位
+    LocationController ..> NotificationController : 上架通知
+
+    ParcelQueryController --> Parcel : 查询
+    ParcelQueryController --> Location : 定位
+    ParcelQueryController --> StationLoad : 人流
+    ParcelQueryController --> Notification : 时间线
+
+    NotificationController --> Notification : 发送/重试
+
+    OutboundController --> Parcel : 核销
+    OutboundController --> OutboundRecord : 写出库记录
+    OutboundController ..> OwnershipVerifier : 归属校验
+    OutboundController ..> IdempotencyService : 幂等
+    OutboundController ..> NotificationController : 代取通知
+
+    OwnershipVerifier --> Parcel : 校验状态
+    OwnershipVerifier --> PickupAuthorization : 校验授权
+    OwnershipVerifier --> User : 校验归属
+
+    AuthorizationController --> Parcel : 校验可授权
+    AuthorizationController --> PickupAuthorization : 签发/撤销
+    AuthorizationController ..> NotificationController : 授权通知
+
+    AppealController --> AppealTicket : 创建/流转
+    AppealController --> ExceptionRecord : 登记
+    AppealController --> Parcel : 关联
+    AppealController ..> NotificationController : 进度通知
+    AppealController ..> AuditLog : 处理日志
+
+    OverdueController --> OverdueAction : 记录
+    OverdueController --> Parcel : 更新状态
+    OverdueController ..> NotificationController : 催取/退回通知
+
+    DashboardController --> StationLoad : 读取负载
+    DashboardController --> ShiftSchedule : 统计/排班
+    DashboardController ..> AuditLog : 访问日志
+
+    note for Parcel "聚合根：当前库位唯一；位置变更/授权/通知/申诉均按包裹聚合"
+    note for PickupAuthorization "只存动态码摘要；单次、限时、可撤销"
