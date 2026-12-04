@@ -58,7 +58,7 @@
 ---
 ## 📂 项目文档索引
 - [x] [`docs/requirements`](docs/requirements)：需求调研报告、访谈与问卷、用户故事清单、[需求规格说明书（SRS）v1.0](docs/requirements/需求规格说明书（SRS）.md)、[需求追踪矩阵 v1.0](docs/requirements/需求追踪矩阵.md)
-- [x] [`docs/design`](docs/design)：[用例图与用例清单 v1.0](docs/design/用例图.md)（类图、状态图、序列图待补充）
+- [x] [`docs/design`](docs/design)：[用例图与用例清单 v1.0](docs/design/用例图.md)、[分析模型 v0.1](docs/design/分析模型.md)（分析类图、顺序图、状态机草稿）
 - [x] [`docs/process`](docs/process)：[需求变更管理流程 v1.0](docs/process/需求变更管理流程.md)
 - [ ] `docs/api`：API 接口文档（待补充）
 
