@@ -1,6 +1,6 @@
 # 校园快递驿站包裹管理系统 (Campus Parcel Station Management System)
 
-> **项目状态**：🚧 需求调研与初步设计阶段 (Requirement Analysis & Initial Design)
+> **项目状态**：✅ 需求定稿 SRS v1.0（组内评审通过）→ 进入分析建模阶段 (SRS v1.0 Finalized → Analysis Modeling)
 > **版本**：v0.1-alpha
 
 ## 📖 项目简介
@@ -50,10 +50,17 @@
 - **增量 3**：异常件申诉流转、站长看板与报表统计、员工排班。
 
 ---
-## 📂 项目文档规范 (待补充)
-- [ ] `docs/requirements`：需求规格说明书 (SRS)、问卷与访谈记录
-- [ ] `docs/design`：UML 图（用例图、类图、状态图、序列图）
-- [ ] `docs/api`：API 接口文档
+## 🔁 需求变更通道
+**改需求 = 开 Issue + 提 PR，不走口头。**
+- 任何对 SRS、用例图、追踪矩阵的修改，先按 [`需求变更请求` 模板](.github/ISSUE_TEMPLATE/需求变更请求.md)（`变更` 标签）开 Issue，经评审后以 PR 落库，并同步写入 SRS《修订记录》与附录 B。
+- 完整流程见 [`docs/process/需求变更管理流程.md`](docs/process/需求变更管理流程.md)。
+
+---
+## 📂 项目文档索引
+- [x] [`docs/requirements`](docs/requirements)：需求调研报告、访谈与问卷、用户故事清单、[需求规格说明书（SRS）v1.0](docs/requirements/需求规格说明书（SRS）.md)、[需求追踪矩阵 v1.0](docs/requirements/需求追踪矩阵.md)
+- [x] [`docs/design`](docs/design)：[用例图与用例清单 v1.0](docs/design/用例图.md)（类图、状态图、序列图待补充）
+- [x] [`docs/process`](docs/process)：[需求变更管理流程 v1.0](docs/process/需求变更管理流程.md)
+- [ ] `docs/api`：API 接口文档（待补充）
 
 ---
 *声明：本项目为软件工程课程设计项目，目前处于需求调研初期，相关设计会随调研结果动态调整。*
