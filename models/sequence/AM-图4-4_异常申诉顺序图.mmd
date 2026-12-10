@@ -1,0 +1,27 @@
+%% 校园快递驿站包裹管理系统 —— 异常申诉与审批分析级顺序图（Mermaid sequenceDiagram）
+%% 对应《分析模型》图 4-4：AM-图4-4_异常申诉顺序图.png；渲染：mmdc -i 本文件 -o 目标PNG
+%% 覆盖用例：UC-17 提交异常申诉、UC-20 审批异常申诉工单（含 UC-18 申诉成立后登记异常）
+%% 版本：v0.3 配套
+sequenceDiagram
+    autonumber
+    actor 学生
+    actor 员工/站长
+    participant BC08 as "BC-08 申诉页"
+    participant BC09 as "BC-09 异常与申诉处理页"
+    participant CT10 as "CT-10 申诉与异常控制"
+    participant Ticket as "EN-09 AppealTicket 申诉工单"
+    participant ER as "EN-10 ExceptionRecord 异常记录"
+    participant CT06 as "CT-06 通知控制"
+
+    学生->>BC08: 选择异常类型、填写说明、上传照片
+    BC08->>CT10: 提交申诉
+    CT10->>Ticket: 创建工单（待受理），关联包裹与收件人
+    CT10->>CT06: 通知学生"已受理/预计响应时间"
+    员工/站长->>BC09: 受理、填写进展、提交审批结论
+    BC09->>CT10: 受理/流转/审批
+    CT10->>Ticket: 状态流转（处理中/待确认/已关闭）
+    alt 申诉成立
+        CT10->>ER: 生成异常记录并关联工单
+    end
+    CT10->>CT06: 状态变更通知学生
+    note over CT10: 关闭必须有结论与处理人；审批依据来自 CT-05 全流程时间线

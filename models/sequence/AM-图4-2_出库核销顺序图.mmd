@@ -1,0 +1,34 @@
+%% 校园快递驿站包裹管理系统 —— 出库核销分析级顺序图（Mermaid sequenceDiagram）
+%% 对应《分析模型》图 4-2：AM-图4-2_出库核销顺序图.png；渲染：mmdc -i 本文件 -o 目标PNG
+%% 覆盖用例：UC-10 本人核销、UC-11 代取核销、UC-12 归属校验、UC-13 剩余件数（主成功场景 + 失败分支）
+%% 版本：v0.3 配套
+sequenceDiagram
+    autonumber
+    actor 学生/代取人
+    participant BC05 as "BC-05 核销界面"
+    participant CT07 as "CT-07 出库核销控制"
+    participant CT08 as "CT-08 归属校验"
+    participant DS03 as "DS-03 幂等核销服务"
+    participant Parcel as "EN-03 Parcel 包裹"
+    participant Auth as "EN-06 PickupAuthorization 授权"
+    participant OR as "EN-07 OutboundRecord 出库记录"
+
+    学生/代取人->>BC05: 扫面单 + 出示凭证（本人身份码或代取授权码）
+    BC05->>CT07: 核销(包裹, 凭证)（进入核销事务）
+    CT07->>CT08: 校验(凭证, 包裹)
+    CT08->>Parcel: 查询状态/收件人
+    CT08->>Auth: 校验授权状态（代取场景：有效期/撤销/已使用）
+    alt 凭证不匹配 / 授权过期或已撤销或已使用
+        CT08-->>CT07: 校验不通过
+        CT07-->>BC05: 拒绝并提示原因，包裹保持在库
+    else 校验通过
+        CT08-->>CT07: 校验通过
+        CT07->>DS03: 幂等键(包裹+凭证+时间窗)
+        DS03-->>CT07: 幂等键
+        CT07->>Parcel: 置为已取件
+        CT07->>OR: 写出库记录(幂等键)
+        note over CT07, OR: 与出库记录同事务提交；重复提交返回首次结果
+        CT07->>Parcel: 统计剩余件数（同收件人在库件数）
+        CT07-->>BC05: 成功 + 剩余件数（"还剩 N 件"/"全部完成"）
+        note over CT07: 代取场景通知收件人；通知失败不回滚出库（BR-12）
+    end

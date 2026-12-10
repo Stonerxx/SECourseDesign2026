@@ -1,0 +1,142 @@
+%% 校园快递驿站包裹管理系统 —— 出库与代取分析类图（Mermaid classDiagram）
+%% 对应《分析模型》图 3-4：AM-图3-4_出库与代取类图.png；渲染：mmdc -i 本文件 -o 目标PNG
+%% 覆盖用例：UC-10 本人核销、UC-11 代取核销、UC-12 归属校验、UC-13 剩余件数、UC-14 发起授权、UC-15 撤销授权、UC-16 授权取件信息
+%% 版本：v0.3 配套
+classDiagram
+    direction LR
+
+    class BC05["BC-05 核销界面"] {
+        <<boundary>>
+        +扫面单()
+        +出示凭证()
+        +结果与剩余件数展示()
+    }
+
+    class BC06["BC-06 代取授权页"] {
+        <<boundary>>
+        +选择包裹()
+        +指定代取人()
+        +有效期设置()
+        +撤销授权()
+    }
+
+    class BC07["BC-07 授权取件页"] {
+        <<boundary>>
+        +最小信息展示()
+        +发起核销()
+    }
+
+    class CT07["CT-07 出库核销控制"] {
+        <<control>>
+        +checkout(parcel, credential) void
+        +remainingCount(recipient) int
+    }
+
+    class CT08["CT-08 归属校验"] {
+        <<control>>
+        +verify(credential, parcel) boolean
+        +idempotencyKey(credential, parcel) String
+    }
+
+    class CT09["CT-09 代取授权控制"] {
+        <<control>>
+        +issue(parcel, proxy, validTo) PickupAuthorization
+        +revoke(authorization) void
+        +verifyCode(code, parcel) boolean
+    }
+
+    class DS03["DS-03 幂等核销服务"] {
+        <<service>>
+        +generateKey(credential, parcel) String
+        +deduplicate(key) boolean
+    }
+
+    class CT06["CT-06 通知控制"] {
+        <<control>>
+        +send(notification) void
+    }
+
+    class EN01["EN-01 User 用户"] {
+        <<entity>>
+        -String userId
+        -String name
+        -String phoneEnc
+        -String status
+        +maskedPhone() String
+    }
+
+    class EN03["EN-03 Parcel 包裹"] {
+        <<entity>>
+        -String waybillNo
+        -ParcelStatus status
+        -String pickupCode
+        -String currentLocationId
+        +checkout(credential) void
+    }
+
+    class EN06["EN-06 PickupAuthorization 授权"] {
+        <<entity>>
+        -String codeDigest
+        -Date validFrom
+        -Date validTo
+        -AuthStatus status
+        -String proxyId
+        +issue() void
+        +revoke() void
+        +verify(code) boolean
+        +markUsed() void
+    }
+
+    class EN07["EN-07 OutboundRecord 出库记录"] {
+        <<entity>>
+        -String credentialType
+        -String credentialId
+        -String idempotencyKey
+        -Date occurredAt
+        +create(idemKey) void
+    }
+
+    class EN08["EN-08 Notification 通知"] {
+        <<entity>>
+        -String channel
+        -NotificationStatus status
+    }
+
+    class EV01["EV-01 ParcelStatus"] {
+        <<enumeration>>
+        已上架
+        已取件
+        滞留
+    }
+
+    class EV02["EV-02 AuthStatus"] {
+        <<enumeration>>
+        有效
+        已使用
+        已撤销
+        过期
+    }
+
+    BC05 --> CT07 : 核销(包裹,凭证)
+    BC06 --> CT09 : 签发/撤销授权
+    BC07 --> CT09 : 授权信息/核销
+    CT07 --> EN03 : 置为已取件/剩余件数
+    CT07 --> EN07 : 写出库记录
+    CT07 ..> CT08 : 归属校验
+    CT07 ..> DS03 : 幂等
+    CT07 ..> CT06 : 代取完成通知
+    CT08 --> EN03 : 校验状态与归属
+    CT08 --> EN06 : 校验授权
+    CT08 --> EN01 : 校验归属
+    CT09 --> EN03 : 校验可授权
+    CT09 --> EN06 : 签发/撤销/校验
+    CT09 ..> CT06 : 授权链接通知
+    CT06 --> EN08 : 发送
+    EN03 "1" --> "0..*" EN06 : 授权
+    EN03 "1" --> "0..1" EN07 : 出库
+    EN06 "0..1" --> "0..1" EN07 : 凭证
+    EN03 --> EV01 : 状态
+    EN06 --> EV02 : 状态
+
+    note for CT07 "核销事务原子；与出库记录同事务提交；通知失败不回滚出库（BR-12）"
+    note for EN06 "只存动态码摘要，明文仅签发时返回一次；单次、限时、可撤销（BR-06/BR-07）"

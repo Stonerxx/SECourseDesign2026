@@ -1,0 +1,85 @@
+%% 校园快递驿站包裹管理系统 —— 账号与权限分析类图（Mermaid classDiagram）
+%% 对应《分析模型》图 3-7：AM-图3-7_账号与权限类图.png；渲染：mmdc -i 本文件 -o 目标PNG
+%% 覆盖用例：UC-01 登录与身份认证、UC-02 维护员工账号与角色
+%% 版本：v0.3 配套
+classDiagram
+    direction LR
+
+    class BC01["BC-01 登录页"] {
+        <<boundary>>
+        +账号/验证码收集()
+        +角色入口展示()
+        +错误提示()
+    }
+
+    class BC02["BC-02 账号管理页"] {
+        <<boundary>>
+        +员工账号列表()
+        +新增/停用操作()
+        +角色分配()
+    }
+
+    class CT01["CT-01 登录认证控制"] {
+        <<control>>
+        +authenticate(credential) boolean
+        +createSession() void
+        +loadPermissions(user) void
+    }
+
+    class CT02["CT-02 账号管理控制"] {
+        <<control>>
+        +createStaff(account) void
+        +disableStaff(account) void
+        +assignRole(account, role) void
+        +resetPassword(account) void
+    }
+
+    class EN01["EN-01 User 用户"] {
+        <<entity>>
+        -String userId
+        -String name
+        -String phoneEnc
+        -String status
+        +authenticate(credential) boolean
+        +maskedPhone() String
+    }
+
+    class EN02["EN-02 Role 角色"] {
+        <<entity>>
+        -String roleCode
+        -String permissions
+        +hasPermission(code) boolean
+    }
+
+    class EN13["EN-13 AuditLog 审计日志"] {
+        <<entity>>
+        -String operation
+        -String target
+        -String operatorId
+        -String ipDevice
+        -Date createdAt
+        +append() void
+    }
+
+    class EV05["EV-05 RoleCode"] {
+        <<enumeration>>
+        学生
+        代取人
+        员工
+        站长
+    }
+
+    BC01 --> CT01 : 登录(账号,验证码)
+    BC02 --> CT02 : 新增/停用/分配角色
+    CT01 --> EN01 : 校验凭证/建立会话
+    CT01 --> EN02 : 加载权限
+    CT01 ..> EN13 : 登录日志
+    CT02 --> EN01 : 维护账号
+    CT02 --> EN02 : 分配角色
+    CT02 ..> EN13 : 账号变更日志
+    EN01 "0..*" --> "0..*" EN02 : 拥有
+    EN01 "1" --> "0..*" EN13 : 操作
+    EN02 --> EV05 : 编码
+
+    note for CT01 "连续 5 次失败锁定 15 分钟；会话 30 分钟超时；账号停用后既有会话 1 分钟内失效（FR-02）"
+    note for CT02 "不可删除/停用自身；账号变更需二次确认（BR-09）"
