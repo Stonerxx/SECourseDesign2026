@@ -1,0 +1,122 @@
+%% 校园快递驿站包裹管理系统 —— 滞留与看板分析类图（Mermaid classDiagram）
+%% 对应《分析模型》图 3-6：AM-图3-6_滞留与看板类图.png；渲染：mmdc -i 本文件 -o 目标PNG
+%% 覆盖用例：UC-21 滞留清单与批量催取、UC-22 登记退回、UC-23 运营看板、UC-24 员工统计与排班
+%% 版本：v0.3 配套
+classDiagram
+    direction LR
+
+    class BC10["BC-10 滞留与退回页"] {
+        <<boundary>>
+        +滞留清单展示()
+        +批量催取操作()
+        +退回登记表单()
+    }
+
+    class BC12["BC-12 看板与报表页"] {
+        <<boundary>>
+        +指标卡展示()
+        +预警下钻()
+        +员工统计与排班维护()
+    }
+
+    class CT11["CT-11 滞留与退回控制"] {
+        <<control>>
+        +buildList(deadline) List
+        +batchRemind(parcels) void
+        +registerReturn(parcel, reason) void
+    }
+
+    class CT12["CT-12 看板与统计控制"] {
+        <<control>>
+        +aggregateMetrics() Map
+        +staffStats(staff) Map
+        +maintainShift(schedule) void
+    }
+
+    class CT06["CT-06 通知控制"] {
+        <<control>>
+        +send(notification) void
+    }
+
+    class EN03["EN-03 Parcel 包裹"] {
+        <<entity>>
+        -String waybillNo
+        -ParcelStatus status
+        -Date storageDeadline
+        -String currentLocationId
+        +markOverdue() void
+        +returnToSender(reason) void
+    }
+
+    class EN11["EN-11 OverdueAction 滞留操作"] {
+        <<entity>>
+        -int overdueDays
+        -OverdueActionType actionType
+        -String channel
+        -String operatorId
+        -Date createdAt
+        +record() void
+    }
+
+    class EN08["EN-08 Notification 通知"] {
+        <<entity>>
+        -String channel
+        -NotificationStatus status
+    }
+
+    class EN12["EN-12 ShiftSchedule 排班"] {
+        <<entity>>
+        -Date workDate
+        -String timeSlot
+        -String staffId
+        -String post
+        -String publishStatus
+        +publish() void
+    }
+
+    class EN01["EN-01 User 用户"] {
+        <<entity>>
+        -String userId
+        -String name
+        -String roleCode
+    }
+
+    class EN14["EN-14 StationLoad 站点负载"] {
+        <<entity>>
+        -Date snapshotAt
+        -int onSiteCount
+        -int queueEstimate
+        +snapshot() void
+    }
+
+    class EN13["EN-13 AuditLog 审计日志"] {
+        <<entity>>
+        -String operation
+        -String target
+        -String operatorId
+        -Date createdAt
+    }
+
+    class EV08["EV-08 OverdueActionType"] {
+        <<enumeration>>
+        催取
+        移位
+        退回
+    }
+
+    BC10 --> CT11 : 清单/催取/退回
+    BC12 --> CT12 : 指标/统计/排班
+    CT11 --> EN03 : 超期查询/置为退回
+    CT11 --> EN11 : 记录催取/移位/退回
+    CT11 ..> CT06 : 催取/退回通知
+    CT12 --> EN14 : 读取负载快照
+    CT12 --> EN12 : 统计/维护
+    CT12 --> EN03 : 在库/滞留/退回统计
+    CT12 ..> EN13 : 导出留痕
+    CT06 --> EN08 : 发送
+    EN03 "1" --> "0..*" EN11 : 滞留操作
+    EN12 "*" --> "1" EN01 : 排班员工
+    EN11 --> EV08 : 动作
+
+    note for CT11 "保管期以站点配置为参数（U-03），不硬编码；批量催取遵循 24 小时频控（BR-08）"
+    note for EN14 "只读快照，不参与业务写入（AD-07）"

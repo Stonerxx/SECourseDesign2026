@@ -1,0 +1,32 @@
+%% 校园快递驿站包裹管理系统 —— 滞留催取与退回分析级顺序图（Mermaid sequenceDiagram）
+%% 对应《分析模型》图 4-5：AM-图4-5_滞留催取顺序图.png；渲染：mmdc -i 本文件 -o 目标PNG
+%% 覆盖用例：UC-21 滞留清单与批量催取、UC-22 登记退回
+%% 版本：v0.3 配套
+sequenceDiagram
+    autonumber
+    actor 员工
+    participant BC10 as "BC-10 滞留与退回页"
+    participant CT11 as "CT-11 滞留与退回控制"
+    participant Parcel as "EN-03 Parcel 包裹"
+    participant OA as "EN-11 OverdueAction 滞留操作"
+    participant CT06 as "CT-06 通知控制"
+
+    员工->>BC10: 打开滞留清单
+    BC10->>CT11: 按保管期生成临期/超期清单
+    CT11->>Parcel: 查询超期包裹、库位与联系方式（脱敏）
+    Parcel-->>CT11: 滞留清单
+    CT11-->>BC10: 清单展示
+    员工->>BC10: 勾选多件并发起批量催取
+    BC10->>CT11: 批量催取
+    alt 同包裹 24 小时内已催取
+        CT11-->>BC10: 拒绝重复催取（BR-08 频控）
+    else 通过频控
+        CT11->>CT06: 发送催取通知
+        CT11->>OA: 记录催取动作、渠道与操作人
+    end
+    员工->>BC10: 联系不上收件人，登记退回
+    BC10->>CT11: 登记退回（原因/承运方/交接单号）
+    CT11->>Parcel: 置为退回（终态）
+    CT11->>OA: 记录退回动作
+    CT11->>CT06: 发送退回通知
+    note over CT11: 批量操作记录操作人与结果；退回后为终态

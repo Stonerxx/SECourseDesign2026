@@ -1,0 +1,134 @@
+%% 校园快递驿站包裹管理系统 —— 查询与通知分析类图（Mermaid classDiagram）
+%% 对应《分析模型》图 3-3：AM-图3-3_查询与通知类图.png；渲染：mmdc -i 本文件 -o 目标PNG
+%% 覆盖用例：UC-06 接收通知、UC-07 查看状态与库位、UC-08 换查取件码、UC-09 人流提示、UC-19 全流程查询、UC-25 发送通知
+%% 版本：v0.3 配套
+classDiagram
+    direction LR
+
+    class BC04["BC-04 包裹查询页"] {
+        <<boundary>>
+        +我的包裹列表()
+        +状态/库位/取件码展示()
+        +换查入口()
+        +人流提示()
+        +找不到入口()
+    }
+
+    class BC11["BC-11 包裹追溯页"] {
+        <<boundary>>
+        +按运单/取件码查询()
+        +全流程时间线展示()
+    }
+
+    class BC13["BC-13 消息中心"] {
+        <<boundary>>
+        +通知列表()
+        +送达状态展示()
+    }
+
+    class CT05["CT-05 包裹查询控制"] {
+        <<control>>
+        +myParcels(user) List
+        +lookup(code) Parcel
+        +timeline(parcel) List
+        +stationLoad() StationLoad
+    }
+
+    class CT06["CT-06 通知控制"] {
+        <<control>>
+        +send(notification) void
+        +retry(notification) void
+        +markDelivered(notification) void
+    }
+
+    class EN03["EN-03 Parcel 包裹"] {
+        <<entity>>
+        -String waybillNo
+        -ParcelStatus status
+        -String pickupCode
+        -String sizeType
+        -String currentLocationId
+    }
+
+    class EN04["EN-04 Location 库位"] {
+        <<entity>>
+        -String locationCode
+        -LocationType type
+        -int capacity
+        -int occupancy
+    }
+
+    class EN05["EN-05 LocationChange 位置变更"] {
+        <<entity>>
+        -String fromLocation
+        -String toLocation
+        -Date changedAt
+    }
+
+    class EN07["EN-07 OutboundRecord 出库记录"] {
+        <<entity>>
+        -String credentialType
+        -String credentialId
+        -String idempotencyKey
+        -Date occurredAt
+    }
+
+    class EN08["EN-08 Notification 通知"] {
+        <<entity>>
+        -String channel
+        -String template
+        -NotificationStatus status
+        -int retryCount
+        -String failureReason
+    }
+
+    class EN09["EN-09 AppealTicket 申诉工单"] {
+        <<entity>>
+        -String ticketNo
+        -AppealStatus status
+        -String conclusion
+    }
+
+    class EN13["EN-13 AuditLog 审计日志"] {
+        <<entity>>
+        -String operation
+        -String target
+        -String operatorId
+        -Date createdAt
+    }
+
+    class EN14["EN-14 StationLoad 站点负载"] {
+        <<entity>>
+        -Date snapshotAt
+        -int onSiteCount
+        -int queueEstimate
+        -String source
+        +snapshot() void
+    }
+
+    class EV01["EV-01 ParcelStatus"] {
+        <<enumeration>>
+        在途
+        到件
+        已上架
+        已取件
+        滞留
+        退回
+    }
+
+    BC04 --> CT05 : 我的包裹/换查/人流
+    BC11 --> CT05 : 全流程时间线
+    BC13 --> CT06 : 送达状态
+    CT05 --> EN03 : 查询
+    CT05 --> EN04 : 定位
+    CT05 --> EN05 : 位置历史
+    CT05 --> EN07 : 出库时间线
+    CT05 --> EN08 : 通知时间线
+    CT05 --> EN09 : 申诉时间线
+    CT05 --> EN14 : 人流快照
+    CT05 ..> EN13 : 越权查询留痕
+    CT06 --> EN08 : 发送/重试/送达
+    EN03 --> EV01 : 状态
+
+    note for CT05 "必须按当前用户与包裹绑定关系过滤数据（BR-11）；换查只返回本人包裹"
+    note for CT06 "失败重试与『未送达』状态是 FR-06/FR-18/FR-24 的共同基础（BR-12）"

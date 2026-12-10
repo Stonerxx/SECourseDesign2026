@@ -1,0 +1,133 @@
+%% 校园快递驿站包裹管理系统 —— 入库与库位分析类图（Mermaid classDiagram）
+%% 对应《分析模型》图 3-2：AM-图3-2_入库与库位类图.png；渲染：mmdc -i 本文件 -o 目标PNG
+%% 覆盖用例：UC-03 扫码入库登记、UC-04 分配库位并上架、UC-05 登记包裹位置变更
+%% 版本：v0.3 配套
+classDiagram
+    direction LR
+
+    class BC03["BC-03 入库上架界面"] {
+        <<boundary>>
+        +扫码/录入运单号()
+        +库位选择与推荐展示()
+        +上架确认()
+        +移位登记()
+    }
+
+    class CT03["CT-03 入库登记控制"] {
+        <<control>>
+        +register(waybillNo) Parcel
+        +checkDuplicate(waybillNo) boolean
+        +reprintCode(parcel) void
+    }
+
+    class CT04["CT-04 库位与位置控制"] {
+        <<control>>
+        +recommendLocation(parcel) Location
+        +shelve(parcel, location) void
+        +move(parcel, newLocation, reason) void
+    }
+
+    class DS01["DS-01 取件码生成器"] {
+        <<service>>
+        +generate(parcel) String
+        +ensureUnique(code) boolean
+    }
+
+    class DS02["DS-02 库位分配策略"] {
+        <<service>>
+        +recommend(parcel) Location
+        +canHold(location, parcel) boolean
+    }
+
+    class CT06["CT-06 通知控制"] {
+        <<control>>
+        +send(notification) void
+        +retry(notification) void
+    }
+
+    class EN03["EN-03 Parcel 包裹"] {
+        <<entity>>
+        -String waybillNo
+        -ParcelStatus status
+        -String pickupCode
+        -String sizeType
+        -Date storageDeadline
+        +shelve(location) void
+        +moveTo(location) void
+    }
+
+    class EN04["EN-04 Location 库位"] {
+        <<entity>>
+        -String locationCode
+        -LocationType type
+        -int capacity
+        -int occupancy
+        +canHold(parcel) boolean
+        +occupy(parcel) void
+        +release(parcel) void
+    }
+
+    class EN05["EN-05 LocationChange 位置变更"] {
+        <<entity>>
+        -String fromLocation
+        -String toLocation
+        -String reason
+        -String operatorId
+        -Date changedAt
+        +record() void
+    }
+
+    class EN08["EN-08 Notification 通知"] {
+        <<entity>>
+        -String channel
+        -String template
+        -NotificationStatus status
+        -int retryCount
+        +send() void
+        +retry() void
+    }
+
+    class EN13["EN-13 AuditLog 审计日志"] {
+        <<entity>>
+        -String operation
+        -String target
+        -String operatorId
+        -Date createdAt
+        +append() void
+    }
+
+    class EV01["EV-01 ParcelStatus"] {
+        <<enumeration>>
+        在途
+        到件
+        已上架
+        已取件
+        滞留
+        退回
+    }
+
+    class EV06["EV-06 LocationType"] {
+        <<enumeration>>
+        货架库位
+        大件暂存位
+        滞留区
+    }
+
+    BC03 --> CT03 : 扫码入库(运单号)
+    BC03 --> CT04 : 上架/移位(包裹,库位)
+    CT03 --> EN03 : 创建/查重
+    CT03 ..> DS01 : 生成取件码
+    CT03 ..> EN13 : 入库日志
+    CT04 --> EN03 : 上架/移位
+    CT04 --> EN04 : 类型与容量校验
+    CT04 --> EN05 : 记录位置历史
+    CT04 ..> DS02 : 推荐库位
+    CT04 ..> CT06 : 上架成功可取通知
+    CT06 --> EN08 : 发送/重试
+    EN03 "*" --> "1" EN04 : 当前库位
+    EN03 "1" --> "0..*" EN05 : 位置历史
+    EN03 --> EV01 : 状态
+    EN04 --> EV06 : 类型
+
+    note for CT03 "只创建『到件』记录，不推送可取通知"
+    note for CT04 "上架成功且库位绑定后才触发通知（BR-03）；大件必须绑定大件暂存位"

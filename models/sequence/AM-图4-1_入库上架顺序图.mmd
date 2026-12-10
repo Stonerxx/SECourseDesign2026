@@ -1,0 +1,40 @@
+%% 校园快递驿站包裹管理系统 —— 入库与上架分析级顺序图（Mermaid sequenceDiagram）
+%% 对应《分析模型》图 4-1：AM-图4-1_入库上架顺序图.png；渲染：mmdc -i 本文件 -o 目标PNG
+%% 覆盖用例：UC-03 扫码入库登记、UC-04 分配库位并上架（主成功场景 + 失败分支）
+%% 版本：v0.3 配套
+sequenceDiagram
+    autonumber
+    actor 员工
+    participant BC03 as "BC-03 入库上架界面"
+    participant CT03 as "CT-03 入库登记控制"
+    participant CT04 as "CT-04 库位与位置控制"
+    participant DS01 as "DS-01 取件码生成器"
+    participant Parcel as "EN-03 Parcel 包裹"
+    participant Loc as "EN-04 Location 库位"
+    participant LC as "EN-05 LocationChange 位置变更"
+
+    员工->>BC03: 扫描运单号（扫码枪等价键盘输入，支持手工录入）
+    BC03->>CT03: 入库(运单号)
+    CT03->>Parcel: 查重(运单号)
+    alt 运单号已在库
+        Parcel-->>CT03: 重复
+        CT03-->>BC03: 拒绝创建并提示已有库位
+    else 查重通过
+        CT03->>DS01: 生成取件码()
+        DS01-->>CT03: 取件码（驱动标签打印）
+        CT03->>Parcel: 创建(状态=到件)
+        note over CT03, Parcel: 未上架不通知（BR-03）
+    end
+
+    员工->>BC03: 选择库位/确认上架（大件选大件暂存位）
+    BC03->>CT04: 上架(包裹, 库位)
+    CT04->>Loc: 校验类型/容量
+    alt 库位类型不匹配或已满
+        Loc-->>CT04: 不可容纳
+        CT04-->>BC03: 拒绝上架并提示可选库位
+    else 校验通过
+        CT04->>Parcel: 绑定库位(状态=已上架)
+        CT04->>LC: 记录位置变更（原库位为空，记录上架位置）
+        CT04-->>BC03: 上架完成
+        note over CT04: 触发 CT-06 创建可取通知；取件端 5 秒内可见新位置
+    end

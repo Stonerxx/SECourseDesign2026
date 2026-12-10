@@ -1,0 +1,36 @@
+%% 校园快递驿站包裹管理系统 —— 代取授权分析级顺序图（Mermaid sequenceDiagram）
+%% 对应《分析模型》图 4-3：AM-图4-3_代取授权顺序图.png；渲染：mmdc -i 本文件 -o 目标PNG
+%% 覆盖用例：UC-14 发起代取授权、UC-15 撤销代取授权
+%% 版本：v0.3 配套
+sequenceDiagram
+    autonumber
+    actor 学生
+    participant BC06 as "BC-06 代取授权页"
+    participant CT09 as "CT-09 代取授权控制"
+    participant Parcel as "EN-03 Parcel 包裹"
+    participant Auth as "EN-06 PickupAuthorization 授权"
+    participant CT06 as "CT-06 通知控制"
+
+    学生->>BC06: 选择已上架包裹，填写代取人与有效期
+    BC06->>CT09: 提交签发请求
+    CT09->>Parcel: 校验状态=已上架、无有效授权
+    alt 状态不可授权或已有有效授权
+        Parcel-->>CT09: 不满足签发条件
+        CT09-->>BC06: 拒绝签发并说明原因
+    else 校验通过
+        CT09->>Auth: 创建授权（动态码摘要、有效期、状态=有效）
+        note over Auth: 默认 24 小时（U-08）；只存摘要，明文仅返回一次
+        CT09->>CT06: 授权链接发送代取人
+    end
+
+    学生->>BC06: 撤销授权
+    BC06->>CT09: 撤销请求
+    CT09->>Auth: 校验状态
+    alt 已使用
+        Auth-->>CT09: 已使用
+        CT09-->>BC06: 拒绝撤销
+    else 有效
+        CT09->>Auth: 状态=已撤销
+        note over Auth: 撤销不可逆，立即失效
+        CT09-->>BC06: 返回失效结果
+    end

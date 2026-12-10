@@ -1,0 +1,113 @@
+%% 校园快递驿站包裹管理系统 —— 异常与申诉分析类图（Mermaid classDiagram）
+%% 对应《分析模型》图 3-5：AM-图3-5_异常与申诉类图.png；渲染：mmdc -i 本文件 -o 目标PNG
+%% 覆盖用例：UC-17 提交申诉、UC-18 登记与处理异常件、UC-20 审批申诉工单
+%% 版本：v0.3 配套
+classDiagram
+    direction LR
+
+    class BC08["BC-08 申诉页"] {
+        <<boundary>>
+        +异常类型选择()
+        +说明/照片上传()
+        +进度查看()
+    }
+
+    class BC09["BC-09 异常与申诉处理页"] {
+        <<boundary>>
+        +异常登记表单()
+        +工单受理/流转/审批表单()
+    }
+
+    class CT10["CT-10 申诉与异常控制"] {
+        <<control>>
+        +submitAppeal(parcel, type) AppealTicket
+        +accept(ticket) void
+        +transfer(ticket) void
+        +approve(ticket, conclusion) void
+        +registerException(parcel, type) ExceptionRecord
+    }
+
+    class CT06["CT-06 通知控制"] {
+        <<control>>
+        +send(notification) void
+    }
+
+    class EN03["EN-03 Parcel 包裹"] {
+        <<entity>>
+        -String waybillNo
+        -ParcelStatus status
+    }
+
+    class EN09["EN-09 AppealTicket 申诉工单"] {
+        <<entity>>
+        -String ticketNo
+        -String type
+        -String description
+        -String attachments
+        -AppealStatus status
+        -String assigneeId
+        -String conclusion
+        -List timeline
+        +accept() void
+        +transfer() void
+        +close(conclusion) void
+    }
+
+    class EN10["EN-10 ExceptionRecord 异常记录"] {
+        <<entity>>
+        -ExceptionType type
+        -String credential
+        -String measures
+        -String result
+        -String operatorId
+        +register() void
+    }
+
+    class EN08["EN-08 Notification 通知"] {
+        <<entity>>
+        -String channel
+        -NotificationStatus status
+    }
+
+    class EN13["EN-13 AuditLog 审计日志"] {
+        <<entity>>
+        -String operation
+        -String target
+        -String operatorId
+        -Date createdAt
+        +append() void
+    }
+
+    class EV03["EV-03 AppealStatus"] {
+        <<enumeration>>
+        待受理
+        处理中
+        待确认
+        已关闭
+        已驳回
+    }
+
+    class EV07["EV-07 ExceptionType"] {
+        <<enumeration>>
+        错取
+        漏扫
+        破损
+        丢失
+    }
+
+    BC08 --> CT10 : 提交申诉
+    BC09 --> CT10 : 受理/流转/审批/异常登记
+    CT10 --> EN09 : 创建/受理/流转/关闭
+    CT10 --> EN10 : 登记异常
+    CT10 --> EN03 : 关联包裹
+    CT10 ..> CT06 : 受理/进度/结论通知
+    CT10 ..> EN13 : 处理留痕
+    CT06 --> EN08 : 发送
+    EN03 "1" --> "0..*" EN09 : 申诉
+    EN03 "1" --> "0..*" EN10 : 异常
+    EN09 "0..1" --> "0..*" EN10 : 成立生成
+    EN09 --> EV03 : 状态
+    EN10 --> EV07 : 类型
+
+    note for EN09 "工单必须关联具体包裹与收件人；关闭必须有结论与处理人"
+    note for CT10 "处理中工单不重复创建；审批依据来自 CT-05 的全流程时间线"
