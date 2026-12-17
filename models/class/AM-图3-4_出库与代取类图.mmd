@@ -1,113 +1,130 @@
 %% 校园快递驿站包裹管理系统 —— 出库与代取分析类图（Mermaid classDiagram）
 %% 对应《分析模型》图 3-4：AM-图3-4_出库与代取类图.png；渲染：mmdc -i 本文件 -o 目标PNG
 %% 覆盖用例：UC-10 本人核销、UC-11 代取核销、UC-12 归属校验、UC-13 剩余件数、UC-14 发起授权、UC-15 撤销授权、UC-16 授权取件信息
-%% 版本：v0.3 配套
+%% 版本：v1.0 配套
 classDiagram
     direction LR
 
     class BC05["BC-05 核销界面"] {
         <<boundary>>
-        +扫面单()
-        +出示凭证()
-        +结果与剩余件数展示()
+        扫描面单
+        出示凭证
+        结果与剩余件数
     }
+
 
     class BC06["BC-06 代取授权页"] {
         <<boundary>>
-        +选择包裹()
-        +指定代取人()
-        +有效期设置()
-        +撤销授权()
+        选择包裹
+        指定代取人
+        设置有效期
+        撤销授权
     }
+
 
     class BC07["BC-07 授权取件页"] {
         <<boundary>>
-        +最小信息展示()
-        +发起核销()
+        最小信息展示
+        发起核销
     }
+
 
     class CT07["CT-07 出库核销控制"] {
         <<control>>
-        +checkout(parcel, credential) void
-        +remainingCount(recipient) int
+        核销事务
+        剩余件数
     }
+
 
     class CT08["CT-08 归属校验"] {
         <<control>>
-        +verify(credential, parcel) boolean
-        +idempotencyKey(credential, parcel) String
+        凭证—包裹匹配
+        授权状态校验
+        幂等键
     }
+
 
     class CT09["CT-09 代取授权控制"] {
         <<control>>
-        +issue(parcel, proxy, validTo) PickupAuthorization
-        +revoke(authorization) void
-        +verifyCode(code, parcel) boolean
+        签发授权
+        撤销授权
+        校验授权码
+        最小信息组装
     }
+
 
     class DS03["DS-03 幂等核销服务"] {
         <<service>>
-        +generateKey(credential, parcel) String
-        +deduplicate(key) boolean
+        生成幂等键
+        去重
     }
+
 
     class CT06["CT-06 通知控制"] {
         <<control>>
-        +send(notification) void
+        发送通知
+        失败重试
+        更新送达
     }
+
 
     class EN01["EN-01 User 用户"] {
         <<entity>>
-        -String userId
-        -String name
-        -String phoneEnc
-        -String status
-        +maskedPhone() String
+        用户ID
+        姓名
+        角色
+        手机号（脱敏）
+        状态
     }
+
 
     class EN03["EN-03 Parcel 包裹"] {
         <<entity>>
-        -String waybillNo
-        -ParcelStatus status
-        -String pickupCode
-        -String currentLocationId
-        +checkout(credential) void
+        运单号
+        状态
+        取件码
+        当前库位
+        保管截止
     }
+
 
     class EN06["EN-06 PickupAuthorization 授权"] {
         <<entity>>
-        -String codeDigest
-        -Date validFrom
-        -Date validTo
-        -AuthStatus status
-        -String proxyId
-        +issue() void
-        +revoke() void
-        +verify(code) boolean
-        +markUsed() void
+        动态码摘要
+        有效期
+        状态
+        代取人
     }
+
 
     class EN07["EN-07 OutboundRecord 出库记录"] {
         <<entity>>
-        -String credentialType
-        -String credentialId
-        -String idempotencyKey
-        -Date occurredAt
-        +create(idemKey) void
+        凭证类型
+        幂等键
+        操作人
+        时间
     }
+
 
     class EN08["EN-08 Notification 通知"] {
         <<entity>>
-        -String channel
-        -NotificationStatus status
+        渠道
+        模板
+        送达状态
+        重试次数
     }
+
 
     class EV01["EV-01 ParcelStatus"] {
         <<enumeration>>
+        在途
+        到件
         已上架
         已取件
         滞留
+        退回
     }
+
 
     class EV02["EV-02 AuthStatus"] {
         <<enumeration>>
@@ -116,6 +133,7 @@ classDiagram
         已撤销
         过期
     }
+
 
     BC05 --> CT07 : 核销(包裹,凭证)
     BC06 --> CT09 : 签发/撤销授权

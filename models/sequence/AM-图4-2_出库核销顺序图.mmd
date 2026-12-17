@@ -1,17 +1,17 @@
 %% 校园快递驿站包裹管理系统 —— 出库核销分析级顺序图（Mermaid sequenceDiagram）
 %% 对应《分析模型》图 4-2：AM-图4-2_出库核销顺序图.png；渲染：mmdc -i 本文件 -o 目标PNG
 %% 覆盖用例：UC-10 本人核销、UC-11 代取核销、UC-12 归属校验、UC-13 剩余件数（主成功场景 + 失败分支）
-%% 版本：v0.3 配套
+%% 版本：v1.0 配套
 sequenceDiagram
     autonumber
     actor 学生/代取人
-    participant BC05 as "BC-05 核销界面"
-    participant CT07 as "CT-07 出库核销控制"
-    participant CT08 as "CT-08 归属校验"
-    participant DS03 as "DS-03 幂等核销服务"
-    participant Parcel as "EN-03 Parcel 包裹"
-    participant Auth as "EN-06 PickupAuthorization 授权"
-    participant OR as "EN-07 OutboundRecord 出库记录"
+    participant BC05 as BC-05 核销界面
+    participant CT07 as CT-07 出库核销控制
+    participant CT08 as CT-08 归属校验
+    participant DS03 as DS-03 幂等核销服务
+    participant Parcel as EN-03 Parcel 包裹
+    participant Auth as EN-06 PickupAuthorization 授权
+    participant OR as EN-07 OutboundRecord 出库记录
 
     学生/代取人->>BC05: 扫面单 + 出示凭证（本人身份码或代取授权码）
     BC05->>CT07: 核销(包裹, 凭证)（进入核销事务）
