@@ -1,17 +1,17 @@
 %% 校园快递驿站包裹管理系统 —— 入库与上架分析级顺序图（Mermaid sequenceDiagram）
 %% 对应《分析模型》图 4-1：AM-图4-1_入库上架顺序图.png；渲染：mmdc -i 本文件 -o 目标PNG
 %% 覆盖用例：UC-03 扫码入库登记、UC-04 分配库位并上架（主成功场景 + 失败分支）
-%% 版本：v0.3 配套
+%% 版本：v1.0 配套
 sequenceDiagram
     autonumber
     actor 员工
-    participant BC03 as "BC-03 入库上架界面"
-    participant CT03 as "CT-03 入库登记控制"
-    participant CT04 as "CT-04 库位与位置控制"
-    participant DS01 as "DS-01 取件码生成器"
-    participant Parcel as "EN-03 Parcel 包裹"
-    participant Loc as "EN-04 Location 库位"
-    participant LC as "EN-05 LocationChange 位置变更"
+    participant BC03 as BC-03 入库上架界面
+    participant CT03 as CT-03 入库登记控制
+    participant CT04 as CT-04 库位与位置控制
+    participant DS01 as DS-01 取件码生成器
+    participant Parcel as EN-03 Parcel 包裹
+    participant Loc as EN-04 Location 库位
+    participant LC as EN-05 LocationChange 位置变更
 
     员工->>BC03: 扫描运单号（扫码枪等价键盘输入，支持手工录入）
     BC03->>CT03: 入库(运单号)

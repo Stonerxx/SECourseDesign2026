@@ -1,15 +1,15 @@
 %% 校园快递驿站包裹管理系统 —— 代取授权分析级顺序图（Mermaid sequenceDiagram）
 %% 对应《分析模型》图 4-3：AM-图4-3_代取授权顺序图.png；渲染：mmdc -i 本文件 -o 目标PNG
 %% 覆盖用例：UC-14 发起代取授权、UC-15 撤销代取授权
-%% 版本：v0.3 配套
+%% 版本：v1.0 配套
 sequenceDiagram
     autonumber
     actor 学生
-    participant BC06 as "BC-06 代取授权页"
-    participant CT09 as "CT-09 代取授权控制"
-    participant Parcel as "EN-03 Parcel 包裹"
-    participant Auth as "EN-06 PickupAuthorization 授权"
-    participant CT06 as "CT-06 通知控制"
+    participant BC06 as BC-06 代取授权页
+    participant CT09 as CT-09 代取授权控制
+    participant Parcel as EN-03 Parcel 包裹
+    participant Auth as EN-06 PickupAuthorization 授权
+    participant CT06 as CT-06 通知控制
 
     学生->>BC06: 选择已上架包裹，填写代取人与有效期
     BC06->>CT09: 提交签发请求

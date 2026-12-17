@@ -1,110 +1,123 @@
 %% 校园快递驿站包裹管理系统 —— 查询与通知分析类图（Mermaid classDiagram）
 %% 对应《分析模型》图 3-3：AM-图3-3_查询与通知类图.png；渲染：mmdc -i 本文件 -o 目标PNG
 %% 覆盖用例：UC-06 接收通知、UC-07 查看状态与库位、UC-08 换查取件码、UC-09 人流提示、UC-19 全流程查询、UC-25 发送通知
-%% 版本：v0.3 配套
+%% 版本：v1.0 配套
 classDiagram
     direction LR
 
     class BC04["BC-04 包裹查询页"] {
         <<boundary>>
-        +我的包裹列表()
-        +状态/库位/取件码展示()
-        +换查入口()
-        +人流提示()
-        +找不到入口()
+        我的包裹
+        查看状态/库位
+        换查取件码
+        人流提示
     }
+
 
     class BC11["BC-11 包裹追溯页"] {
         <<boundary>>
-        +按运单/取件码查询()
-        +全流程时间线展示()
+        按运单/取件码查询
+        查看时间线
     }
+
 
     class BC13["BC-13 消息中心"] {
         <<boundary>>
-        +通知列表()
-        +送达状态展示()
+        查看通知
+        查看送达状态
     }
+
 
     class CT05["CT-05 包裹查询控制"] {
         <<control>>
-        +myParcels(user) List
-        +lookup(code) Parcel
-        +timeline(parcel) List
-        +stationLoad() StationLoad
+        查询我的包裹
+        换查
+        全流程时间线
+        人流快照
     }
+
 
     class CT06["CT-06 通知控制"] {
         <<control>>
-        +send(notification) void
-        +retry(notification) void
-        +markDelivered(notification) void
+        发送通知
+        失败重试
+        更新送达
     }
+
 
     class EN03["EN-03 Parcel 包裹"] {
         <<entity>>
-        -String waybillNo
-        -ParcelStatus status
-        -String pickupCode
-        -String sizeType
-        -String currentLocationId
+        运单号
+        状态
+        取件码
+        当前库位
+        保管截止
     }
+
 
     class EN04["EN-04 Location 库位"] {
         <<entity>>
-        -String locationCode
-        -LocationType type
-        -int capacity
-        -int occupancy
+        库位编码
+        类型
+        容量
+        占用数
     }
+
 
     class EN05["EN-05 LocationChange 位置变更"] {
         <<entity>>
-        -String fromLocation
-        -String toLocation
-        -Date changedAt
+        原库位
+        新库位
+        原因
+        经办人
+        时间
     }
+
 
     class EN07["EN-07 OutboundRecord 出库记录"] {
         <<entity>>
-        -String credentialType
-        -String credentialId
-        -String idempotencyKey
-        -Date occurredAt
+        凭证类型
+        幂等键
+        操作人
+        时间
     }
+
 
     class EN08["EN-08 Notification 通知"] {
         <<entity>>
-        -String channel
-        -String template
-        -NotificationStatus status
-        -int retryCount
-        -String failureReason
+        渠道
+        模板
+        送达状态
+        重试次数
     }
+
 
     class EN09["EN-09 AppealTicket 申诉工单"] {
         <<entity>>
-        -String ticketNo
-        -AppealStatus status
-        -String conclusion
+        工单号
+        状态
+        处理人
+        结论
     }
+
 
     class EN13["EN-13 AuditLog 审计日志"] {
         <<entity>>
-        -String operation
-        -String target
-        -String operatorId
-        -Date createdAt
+        操作
+        对象
+        操作人
+        时间
     }
+
 
     class EN14["EN-14 StationLoad 站点负载"] {
         <<entity>>
-        -Date snapshotAt
-        -int onSiteCount
-        -int queueEstimate
-        -String source
-        +snapshot() void
+        快照时间
+        在站人数
+        排队估计
+        来源
     }
+
 
     class EV01["EV-01 ParcelStatus"] {
         <<enumeration>>
@@ -115,6 +128,7 @@ classDiagram
         滞留
         退回
     }
+
 
     BC04 --> CT05 : 我的包裹/换查/人流
     BC11 --> CT05 : 全流程时间线

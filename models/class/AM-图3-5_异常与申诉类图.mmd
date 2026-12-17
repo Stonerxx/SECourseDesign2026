@@ -1,82 +1,87 @@
 %% 校园快递驿站包裹管理系统 —— 异常与申诉分析类图（Mermaid classDiagram）
 %% 对应《分析模型》图 3-5：AM-图3-5_异常与申诉类图.png；渲染：mmdc -i 本文件 -o 目标PNG
 %% 覆盖用例：UC-17 提交申诉、UC-18 登记与处理异常件、UC-20 审批申诉工单
-%% 版本：v0.3 配套
+%% 版本：v1.0 配套
 classDiagram
     direction LR
 
     class BC08["BC-08 申诉页"] {
         <<boundary>>
-        +异常类型选择()
-        +说明/照片上传()
-        +进度查看()
+        选择异常类型
+        提交说明/照片
+        查看进度
     }
+
 
     class BC09["BC-09 异常与申诉处理页"] {
         <<boundary>>
-        +异常登记表单()
-        +工单受理/流转/审批表单()
+        登记异常
+        受理/流转
+        审批工单
     }
+
 
     class CT10["CT-10 申诉与异常控制"] {
         <<control>>
-        +submitAppeal(parcel, type) AppealTicket
-        +accept(ticket) void
-        +transfer(ticket) void
-        +approve(ticket, conclusion) void
-        +registerException(parcel, type) ExceptionRecord
+        提交申诉
+        受理/流转/审批
+        登记异常
     }
+
 
     class CT06["CT-06 通知控制"] {
         <<control>>
-        +send(notification) void
+        发送通知
+        失败重试
+        更新送达
     }
+
 
     class EN03["EN-03 Parcel 包裹"] {
         <<entity>>
-        -String waybillNo
-        -ParcelStatus status
+        运单号
+        状态
+        取件码
+        当前库位
+        保管截止
     }
+
 
     class EN09["EN-09 AppealTicket 申诉工单"] {
         <<entity>>
-        -String ticketNo
-        -String type
-        -String description
-        -String attachments
-        -AppealStatus status
-        -String assigneeId
-        -String conclusion
-        -List timeline
-        +accept() void
-        +transfer() void
-        +close(conclusion) void
+        工单号
+        状态
+        处理人
+        结论
     }
+
 
     class EN10["EN-10 ExceptionRecord 异常记录"] {
         <<entity>>
-        -ExceptionType type
-        -String credential
-        -String measures
-        -String result
-        -String operatorId
-        +register() void
+        异常类型
+        措施
+        结果
+        经办人
     }
+
 
     class EN08["EN-08 Notification 通知"] {
         <<entity>>
-        -String channel
-        -NotificationStatus status
+        渠道
+        模板
+        送达状态
+        重试次数
     }
+
 
     class EN13["EN-13 AuditLog 审计日志"] {
         <<entity>>
-        -String operation
-        -String target
-        -String operatorId
-        -Date createdAt
-        +append() void
+        操作
+        对象
+        操作人
+        时间
     }
+
 
     class EV03["EV-03 AppealStatus"] {
         <<enumeration>>
@@ -87,6 +92,7 @@ classDiagram
         已驳回
     }
 
+
     class EV07["EV-07 ExceptionType"] {
         <<enumeration>>
         错取
@@ -94,6 +100,7 @@ classDiagram
         破损
         丢失
     }
+
 
     BC08 --> CT10 : 提交申诉
     BC09 --> CT10 : 受理/流转/审批/异常登记
