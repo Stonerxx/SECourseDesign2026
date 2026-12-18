@@ -1,6 +1,6 @@
 # 校园快递驿站包裹管理系统 (Campus Parcel Station Management System)
 
-> **项目状态**：✅ 需求定稿 SRS v1.0（组内评审通过）→ ✅ 分析模型 v1.0 定稿 → ✅ 概要设计 / 数据库设计 / 接口文档 v0.1 草稿（待评审）
+> **项目状态**：✅ 需求定稿 SRS v1.1（组内评审通过）→ ✅ 分析模型 v1.0 定稿 → ✅ 概要设计 / 数据库设计 / 接口文档 v0.1 草稿（待评审）
 > **版本**：v0.1-alpha
 
 ## 📖 项目简介
@@ -57,7 +57,7 @@
 
 ---
 ## 📂 项目文档索引
-- [x] [`docs/requirements`](docs/requirements)：需求调研报告、访谈与问卷、用户故事清单、[需求规格说明书（SRS）v1.0](docs/requirements/需求规格说明书（SRS）.md)、[需求追踪矩阵 v1.2](docs/requirements/需求追踪矩阵.md)
+- [x] [`docs/requirements`](docs/requirements)：需求调研报告、访谈与问卷、用户故事清单、[需求规格说明书（SRS）v1.1](docs/requirements/需求规格说明书（SRS）.md)、[需求追踪矩阵 v1.3](docs/requirements/需求追踪矩阵.md)
 - [x] [`docs/design`](docs/design)：[用例图与用例清单 v1.0](docs/design/用例图.md)、[分析模型 v1.0（定稿）](docs/design/分析模型.md)、[概要设计 v0.1（草稿）](docs/design/概要设计.md)、[数据库设计 v0.1（草稿）](docs/design/数据库设计.md)
 - [x] [`models`](models)：模型源文件（Mermaid .mmd，按 class/sequence/state/use-case/design 分目录；已用 mermaid-cli 12.2.0 渲染，PNG 见 `docs/design/diagrams/`）
 - [x] [`docs/process`](docs/process)：[需求变更管理流程 v1.0](docs/process/需求变更管理流程.md)
