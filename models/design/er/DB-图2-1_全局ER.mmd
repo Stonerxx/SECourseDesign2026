@@ -1,0 +1,33 @@
+%% 校园快递驿站包裹管理系统 —— 全局逻辑 ER（概要设计 v0.1，技术中立）
+%% 对应《数据库设计》图 2-1；仅表达表与关系，字段细节见《数据库设计》第 3—4 章
+erDiagram
+    USER ||--o{ PARCEL : "收件"
+    USER ||--o{ USER_ROLE : "拥有"
+    ROLE ||--o{ USER_ROLE : "被授予"
+    LOCATION ||--o{ PARCEL : "当前库位"
+    PARCEL ||--o{ LOCATION_CHANGE : "位置历史"
+    PARCEL ||--o{ PICKUP_AUTHORIZATION : "签发"
+    PARCEL ||--o| OUTBOUND_RECORD : "出库"
+    PICKUP_AUTHORIZATION |o--o| OUTBOUND_RECORD : "凭证"
+    PARCEL ||--o{ NOTIFICATION : "触发"
+    PARCEL ||--o{ APPEAL_TICKET : "申诉"
+    PARCEL ||--o{ EXCEPTION_RECORD : "异常"
+    PARCEL ||--o{ OVERDUE_ACTION : "滞留操作"
+    APPEAL_TICKET |o--o{ EXCEPTION_RECORD : "成立生成"
+    USER ||--o{ SHIFT_SCHEDULE : "排班"
+    USER ||--o{ AUDIT_LOG : "操作"
+    USER ||--o{ OUTBOUND_RECORD : "经办"
+    USER ||--o{ APPEAL_TICKET : "处理"
+    USER ||--o{ OVERDUE_ACTION : "经办"
+    USER ||--o{ EXCEPTION_RECORD : "经办"
+    USER ||--o{ PICKUP_AUTHORIZATION : "收件人/代取人"
+    USER ||--o{ NOTIFICATION : "接收"
+    NOTIFICATION_TEMPLATE ||--o{ NOTIFICATION : "模板"
+
+    SYSTEM_CONFIG {
+        string config_id PK
+    }
+
+    STATION_LOAD {
+        string snapshot_id PK
+    }

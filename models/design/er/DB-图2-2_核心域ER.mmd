@@ -1,0 +1,85 @@
+%% 校园快递驿站包裹管理系统 —— 核心域 ER（概要设计 v0.1，技术中立）
+%% 对应《数据库设计》图 2-2；只列关键字段，完整字段见第 4 章
+erDiagram
+    USER ||--o{ PARCEL : "收件"
+    LOCATION ||--o{ PARCEL : "当前库位"
+    PARCEL ||--o{ LOCATION_CHANGE : "位置历史"
+    PARCEL ||--o{ PICKUP_AUTHORIZATION : "签发"
+    PARCEL ||--o| OUTBOUND_RECORD : "出库"
+    PICKUP_AUTHORIZATION |o--o| OUTBOUND_RECORD : "凭证"
+    PARCEL ||--o{ NOTIFICATION : "通知"
+    PARCEL ||--o{ APPEAL_TICKET : "申诉"
+
+    USER {
+        string user_id PK
+        string account
+        string display_name
+        string phone_enc
+        string status
+    }
+
+    PARCEL {
+        string parcel_id PK
+        string waybill_no
+        string recipient_id FK
+        string status
+        string pickup_code
+        string current_location_id FK
+        datetime storage_deadline
+    }
+
+    LOCATION {
+        string location_id PK
+        string location_code
+        string location_type
+        int capacity
+        int occupancy
+    }
+
+    LOCATION_CHANGE {
+        string change_id PK
+        string parcel_id FK
+        string from_location_id FK
+        string to_location_id FK
+        string change_type
+        datetime changed_at
+    }
+
+    PICKUP_AUTHORIZATION {
+        string authorization_id PK
+        string parcel_id FK
+        string recipient_id FK
+        string proxy_id FK
+        string code_digest
+        datetime valid_to
+        string status
+    }
+
+    OUTBOUND_RECORD {
+        string outbound_id PK
+        string parcel_id FK
+        string authorization_id FK
+        string credential_type
+        string idempotency_key
+        string source
+        datetime occurred_at
+    }
+
+    NOTIFICATION {
+        string notification_id PK
+        string parcel_id FK
+        string recipient_id FK
+        string channel
+        string template_code
+        string status
+        int retry_count
+    }
+
+    APPEAL_TICKET {
+        string ticket_id PK
+        string ticket_no
+        string parcel_id FK
+        string recipient_id FK
+        string status
+        string assignee_id FK
+    }

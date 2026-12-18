@@ -1,0 +1,4335 @@
+openapi: 3.0.3
+info:
+  title: 校园快递驿站包裹管理系统 API
+  version: 0.1.0
+  description: '### 概要设计 v0.1 配套接口契约
+
+
+    技术中立：仅约定 REST/JSON、资源、认证、错误、幂等与离线补传；不绑定语言、框架、数据库或消息中间件。
+
+
+    - 基础路径：/api/v1
+
+    - 认证：Authorization: Bearer <token>
+
+    - 成功/失败统一响应体：success/code/message/data/traceId
+
+    - 核销与离线批量补传需 Idempotency-Key
+
+    - 详细说明见 docs/api/接口文档.md'
+servers:
+- url: /api/v1
+  description: 当前部署（HTTPS/JSON）
+tags:
+- name: Auth
+  description: 登录、会话与设备令牌
+- name: Users
+  description: 账号与角色
+- name: Locations
+  description: 库位与推荐
+- name: Parcels
+  description: 包裹入库、上架、移位与详情
+- name: Queries
+  description: 取件查询、时间线与人流
+- name: Notifications
+  description: 通知与模板
+- name: Outbound
+  description: 核销与离线补传
+- name: Authorizations
+  description: 代取授权
+- name: Appeals
+  description: 申诉工单
+- name: Exceptions
+  description: 异常台账
+- name: Overdue
+  description: 滞留、催取与退回
+- name: Dashboard
+  description: 运营看板与员工统计
+- name: Shifts
+  description: 排班维护、发布与导出
+- name: Config
+  description: 业务参数
+- name: Audit
+  description: 审计日志
+- name: Files
+  description: 附件上传
+- name: Callbacks
+  description: 外部通知回执
+security:
+- bearerAuth: []
+paths:
+  /auth/login:
+    post:
+      tags:
+      - Auth
+      summary: 账号登录
+      operationId: login
+      parameters: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+  /auth/logout:
+    post:
+      tags:
+      - Auth
+      summary: 登出并失效当前会话
+      operationId: logout
+      parameters: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/me:
+    get:
+      tags:
+      - Auth
+      summary: 当前用户与权限
+      operationId: getMe
+      parameters: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/device-token:
+    post:
+      tags:
+      - Auth
+      summary: 自助机设备换取令牌
+      operationId: deviceToken
+      parameters: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceTokenRequest'
+  /users:
+    get:
+      tags:
+      - Users
+      summary: 账号列表
+      operationId: listUsers
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: keyword
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags:
+      - Users
+      summary: 新增账号
+      operationId: createUser
+      parameters: []
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+  /users/{userId}/status:
+    patch:
+      tags:
+      - Users
+      summary: 启用/停用账号
+      operationId: setUserStatus
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserStatusRequest'
+  /users/{userId}/roles:
+    put:
+      tags:
+      - Users
+      summary: 分配角色
+      operationId: setUserRoles
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserRolesRequest'
+  /roles:
+    get:
+      tags:
+      - Users
+      summary: 角色字典
+      operationId: listRoles
+      parameters: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /locations:
+    get:
+      tags:
+      - Locations
+      summary: 库位列表
+      operationId: listLocations
+      parameters:
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocationListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /locations/recommendations:
+    get:
+      tags:
+      - Locations
+      summary: 推荐库位
+      operationId: recommendLocations
+      parameters:
+      - name: parcelId
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: sizeType
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocationListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /parcels:
+    get:
+      tags:
+      - Parcels
+      summary: 包裹检索
+      operationId: searchParcels
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: keyword
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParcelListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags:
+      - Parcels
+      summary: 入库登记
+      operationId: registerParcel
+      parameters: []
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParcelResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParcelRegisterRequest'
+  /parcels/duplicate-check:
+    get:
+      tags:
+      - Parcels
+      summary: 运单查重
+      operationId: duplicateCheck
+      parameters:
+      - name: waybillNo
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DuplicateCheckResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /parcels/{parcelId}:
+    get:
+      tags:
+      - Parcels
+      summary: 包裹详情
+      operationId: getParcel
+      parameters:
+      - name: parcelId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParcelResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /parcels/{parcelId}/shelve:
+    post:
+      tags:
+      - Parcels
+      summary: 上架
+      operationId: shelveParcel
+      parameters:
+      - name: parcelId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParcelResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShelveRequest'
+  /parcels/{parcelId}/move:
+    post:
+      tags:
+      - Parcels
+      summary: 移位/登记位置变更
+      operationId: moveParcel
+      parameters:
+      - name: parcelId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParcelResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoveRequest'
+  /parcels/{parcelId}/pickup-code/reprint:
+    post:
+      tags:
+      - Parcels
+      summary: 补打取件码
+      operationId: reprintPickupCode
+      parameters:
+      - name: parcelId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PickupCodeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /my/parcels:
+    get:
+      tags:
+      - Queries
+      summary: 本人包裹
+      operationId: myParcels
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParcelListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /my/remaining-count:
+    get:
+      tags:
+      - Queries
+      summary: 本人剩余在库件数
+      operationId: myRemainingCount
+      parameters: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemainingCountResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /parcels/lookup:
+    get:
+      tags:
+      - Queries
+      summary: 按取件码/快递码换查
+      operationId: lookupParcel
+      parameters:
+      - name: code
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParcelResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /parcels/{parcelId}/timeline:
+    get:
+      tags:
+      - Queries
+      summary: 全流程时间线
+      operationId: parcelTimeline
+      parameters:
+      - name: parcelId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimelineResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /station/load:
+    get:
+      tags:
+      - Queries
+      summary: 当前站点负载快照
+      operationId: stationLoad
+      parameters: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationLoadResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /notifications:
+    get:
+      tags:
+      - Notifications
+      summary: 通知列表
+      operationId: listNotifications
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /notifications/{notificationId}/retry:
+    post:
+      tags:
+      - Notifications
+      summary: 重试发送/查询送达
+      operationId: retryNotification
+      parameters:
+      - name: notificationId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /notification-templates:
+    get:
+      tags:
+      - Notifications
+      summary: 通知模板列表
+      operationId: listTemplates
+      parameters:
+      - name: channel
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: enabled
+        in: query
+        required: false
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemplateListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags:
+      - Notifications
+      summary: 新增通知模板
+      operationId: createTemplate
+      parameters: []
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemplateResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationTemplateRequest'
+  /notification-templates/{templateId}:
+    put:
+      tags:
+      - Notifications
+      summary: 修改通知模板
+      operationId: updateTemplate
+      parameters:
+      - name: templateId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemplateResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationTemplateRequest'
+  /outbound/checkout:
+    post:
+      tags:
+      - Outbound
+      summary: 出库核销
+      operationId: checkout
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutRequest'
+  /kiosk/snapshot:
+    get:
+      tags:
+      - Outbound
+      summary: 自助机获取快照
+      operationId: kioskSnapshot
+      parameters:
+      - name: deviceId
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KioskSnapshotResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /kiosk/offline-batches:
+    post:
+      tags:
+      - Outbound
+      summary: 离线批量补传
+      operationId: uploadOfflineBatch
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfflineBatchResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfflineBatchRequest'
+  /parcels/{parcelId}/authorizations:
+    post:
+      tags:
+      - Authorizations
+      summary: 签发代取授权
+      operationId: createAuthorization
+      parameters:
+      - name: parcelId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthorizationCreateRequest'
+  /authorizations/{authorizationId}:
+    get:
+      tags:
+      - Authorizations
+      summary: 查看授权
+      operationId: getAuthorization
+      parameters:
+      - name: authorizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /authorizations/{authorizationId}/revoke:
+    post:
+      tags:
+      - Authorizations
+      summary: 撤销授权
+      operationId: revokeAuthorization
+      parameters:
+      - name: authorizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /authorizations/{authorizationId}/pickup-info:
+    get:
+      tags:
+      - Authorizations
+      summary: 代取人最小取件信息
+      operationId: getPickupInfo
+      parameters:
+      - name: authorizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PickupInfoResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /appeals:
+    get:
+      tags:
+      - Appeals
+      summary: 工单列表
+      operationId: listAppeals
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppealListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags:
+      - Appeals
+      summary: 提交申诉
+      operationId: createAppeal
+      parameters: []
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppealResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppealCreateRequest'
+  /appeals/{ticketId}:
+    get:
+      tags:
+      - Appeals
+      summary: 工单详情
+      operationId: getAppeal
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppealResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /appeals/{ticketId}/accept:
+    post:
+      tags:
+      - Appeals
+      summary: 受理工单
+      operationId: acceptAppeal
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppealResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /appeals/{ticketId}/conclusion:
+    post:
+      tags:
+      - Appeals
+      summary: 提交处理结论
+      operationId: concludeAppeal
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppealResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppealConclusionRequest'
+  /appeals/{ticketId}/close:
+    post:
+      tags:
+      - Appeals
+      summary: 确认/超时关闭工单
+      operationId: closeAppeal
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppealResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppealCloseRequest'
+  /appeals/{ticketId}/reject:
+    post:
+      tags:
+      - Appeals
+      summary: 判定无效并驳回
+      operationId: rejectAppeal
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppealResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppealRejectRequest'
+  /exceptions:
+    get:
+      tags:
+      - Exceptions
+      summary: 异常台账
+      operationId: listExceptions
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExceptionListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags:
+      - Exceptions
+      summary: 登记异常
+      operationId: createException
+      parameters: []
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExceptionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExceptionCreateRequest'
+  /overdue:
+    get:
+      tags:
+      - Overdue
+      summary: 滞留清单
+      operationId: listOverdue
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverdueListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /overdue/remind:
+    post:
+      tags:
+      - Overdue
+      summary: 批量催取
+      operationId: remindOverdue
+      parameters: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverdueBatchResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OverdueRemindRequest'
+  /parcels/{parcelId}/return:
+    post:
+      tags:
+      - Overdue
+      summary: 登记退回
+      operationId: returnParcel
+      parameters:
+      - name: parcelId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParcelResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReturnRequest'
+  /dashboard/metrics:
+    get:
+      tags:
+      - Dashboard
+      summary: 运营指标
+      operationId: dashboardMetrics
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /dashboard/staff:
+    get:
+      tags:
+      - Dashboard
+      summary: 员工统计
+      operationId: dashboardStaff
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffStatsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /shifts:
+    get:
+      tags:
+      - Shifts
+      summary: 排班列表
+      operationId: listShifts
+      parameters:
+      - name: dateFrom
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: dateTo
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShiftListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags:
+      - Shifts
+      summary: 新增排班
+      operationId: createShift
+      parameters: []
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShiftResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShiftRequest'
+  /shifts/{shiftId}:
+    put:
+      tags:
+      - Shifts
+      summary: 修改排班
+      operationId: updateShift
+      parameters:
+      - name: shiftId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShiftResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShiftRequest'
+  /shifts/{shiftId}/publish:
+    post:
+      tags:
+      - Shifts
+      summary: 发布排班
+      operationId: publishShift
+      parameters:
+      - name: shiftId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShiftResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /shifts/export:
+    get:
+      tags:
+      - Shifts
+      summary: 导出排班
+      operationId: exportShifts
+      parameters:
+      - name: dateFrom
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: dateTo
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /config:
+    get:
+      tags:
+      - Config
+      summary: 查看业务参数
+      operationId: listConfig
+      parameters: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfigListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /config/{configKey}:
+    put:
+      tags:
+      - Config
+      summary: 修改业务参数
+      operationId: updateConfig
+      parameters:
+      - name: configKey
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfigResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfigValueRequest'
+  /audit-logs:
+    get:
+      tags:
+      - Audit
+      summary: 审计日志查询
+      operationId: listAuditLogs
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: actorId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: action
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /files:
+    post:
+      tags:
+      - Files
+      summary: 上传证据附件
+      operationId: uploadFile
+      parameters: []
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+  /callbacks/notification-delivery:
+    post:
+      tags:
+      - Callbacks
+      summary: 通知送达回执
+      operationId: notificationDeliveryCallback
+      parameters:
+      - name: X-Signature
+        in: header
+        required: true
+        schema:
+          type: string
+        description: 第三方回调签名
+      - name: X-Timestamp
+        in: header
+        required: true
+        schema:
+          type: string
+        description: 回调时间戳，防重放
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CallbackPayload'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque-or-token
+      description: 服务端会话令牌/设备令牌；不限定令牌内部格式
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        maxLength: 128
+      description: 幂等键；重复请求返回首次结果
+  responses:
+    BadRequest:
+      description: 参数校验失败
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Unauthorized:
+      description: 未认证/会话失效
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Forbidden:
+      description: 无权限或超出数据范围
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    NotFound:
+      description: 资源不存在
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Conflict:
+      description: 业务冲突（重复、状态不允许等）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Unprocessable:
+      description: 业务规则校验失败
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    TooManyRequests:
+      description: 限流/频控
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    InternalError:
+      description: 服务内部错误
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+  schemas:
+    ApiError:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        message:
+          type: string
+        data:
+          nullable: true
+          example: null
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    ApiEnvelope:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          nullable: true
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    Page:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+          description: 当前页数据；具体元素结构见对应资源或接口文档
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+      required:
+      - items
+      - page
+      - size
+      - total
+    AuthSession:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        expiresIn:
+          type: integer
+          description: 相对秒数
+        user:
+          $ref: '#/components/schemas/User'
+        roles:
+          type: array
+          items:
+            type: string
+        permissions:
+          type: array
+          items:
+            type: string
+      required:
+      - accessToken
+      - expiresIn
+      - user
+      - roles
+      - permissions
+    User:
+      type: object
+      properties:
+        userId:
+          type: string
+        account:
+          type: string
+        displayName:
+          type: string
+        phoneMasked:
+          type: string
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - DISABLED
+        roles:
+          type: array
+          items:
+            type: string
+      required:
+      - userId
+      - account
+      - displayName
+      - status
+      - roles
+    Role:
+      type: object
+      properties:
+        roleCode:
+          type: string
+          enum:
+          - student
+          - proxy
+          - staff
+          - master
+        roleName:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+      required:
+      - roleCode
+      - roleName
+      - permissions
+    Location:
+      type: object
+      properties:
+        locationId:
+          type: string
+        locationCode:
+          type: string
+        zone:
+          type: string
+        shelf:
+          type: string
+        layer:
+          type: string
+        segment:
+          type: string
+        locationType:
+          type: string
+          enum:
+          - SHELF
+          - LARGE_ITEM
+          - OVERDUE_AREA
+        capacity:
+          type: integer
+        occupancy:
+          type: integer
+        status:
+          type: string
+      required:
+      - locationId
+      - locationCode
+      - locationType
+      - capacity
+      - occupancy
+      - status
+    Parcel:
+      type: object
+      properties:
+        parcelId:
+          type: string
+        waybillNo:
+          type: string
+        company:
+          type: string
+        recipientId:
+          type: string
+        recipientPhoneMasked:
+          type: string
+        sizeType:
+          type: string
+          enum:
+          - SMALL
+          - LARGE
+        status:
+          type: string
+          enum:
+          - IN_TRANSIT
+          - ARRIVED
+          - SHELVED
+          - PICKED_UP
+          - OVERDUE
+          - RETURNED
+        pickupCode:
+          type: string
+          nullable: true
+          description: 未上架时不返回
+        currentLocationId:
+          type: string
+          nullable: true
+        storageDeadline:
+          type: string
+          format: date-time
+          nullable: true
+        inboundAt:
+          type: string
+          format: date-time
+          nullable: true
+        shelvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        returnReason:
+          type: string
+          nullable: true
+        returnCarrier:
+          type: string
+          nullable: true
+        returnHandoverNo:
+          type: string
+          nullable: true
+        returnedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - parcelId
+      - waybillNo
+      - status
+      - sizeType
+    PickupAuthorization:
+      type: object
+      properties:
+        authorizationId:
+          type: string
+        parcelId:
+          type: string
+        recipientId:
+          type: string
+        proxyId:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+          - VALID
+          - USED
+          - REVOKED
+          - EXPIRED
+        validFrom:
+          type: string
+          format: date-time
+        validTo:
+          type: string
+          format: date-time
+        issuedAt:
+          type: string
+          format: date-time
+        usedAt:
+          type: string
+          format: date-time
+          nullable: true
+        revokedAt:
+          type: string
+          format: date-time
+          nullable: true
+        code:
+          type: string
+          description: 仅签发响应返回一次；后续接口不返回
+      required:
+      - authorizationId
+      - parcelId
+      - status
+      - validFrom
+      - validTo
+    PickupInfo:
+      type: object
+      properties:
+        authorizationId:
+          type: string
+        parcelId:
+          type: string
+        parcelNo:
+          type: string
+          description: 包裹编号/脱敏标识
+        locationCode:
+          type: string
+        locationHint:
+          type: string
+        verifyCode:
+          type: string
+          description: 核验码/最小必要字段
+        validTo:
+          type: string
+          format: date-time
+        status:
+          type: string
+      required:
+      - authorizationId
+      - parcelId
+      - status
+      - validTo
+    CheckoutResult:
+      type: object
+      properties:
+        outboundId:
+          type: string
+        parcelId:
+          type: string
+        status:
+          type: string
+          example: PICKED_UP
+        remainingCount:
+          type: integer
+        message:
+          type: string
+      required:
+      - outboundId
+      - parcelId
+      - status
+      - remainingCount
+    Notification:
+      type: object
+      properties:
+        notificationId:
+          type: string
+        parcelId:
+          type: string
+          nullable: true
+        recipientId:
+          type: string
+        channel:
+          type: string
+        templateCode:
+          type: string
+        status:
+          type: string
+          enum:
+          - PENDING
+          - SENT
+          - DELIVERED
+          - UNDELIVERED
+          - RETRIED
+        sendAt:
+          type: string
+          format: date-time
+          nullable: true
+        deliveredAt:
+          type: string
+          format: date-time
+          nullable: true
+        retryCount:
+          type: integer
+        failReason:
+          type: string
+          nullable: true
+      required:
+      - notificationId
+      - recipientId
+      - channel
+      - status
+      - retryCount
+    NotificationTemplate:
+      type: object
+      properties:
+        templateId:
+          type: string
+        templateCode:
+          type: string
+        channel:
+          type: string
+        title:
+          type: string
+        content:
+          type: string
+        enabled:
+          type: boolean
+      required:
+      - templateId
+      - templateCode
+      - channel
+      - title
+      - content
+      - enabled
+    AppealTicket:
+      type: object
+      properties:
+        ticketId:
+          type: string
+        ticketNo:
+          type: string
+        parcelId:
+          type: string
+        recipientId:
+          type: string
+        type:
+          type: string
+        description:
+          type: string
+        attachments:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum:
+          - PENDING
+          - PROCESSING
+          - TO_CONFIRM
+          - CLOSED
+          - REJECTED
+        assigneeId:
+          type: string
+          nullable: true
+        conclusion:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        acceptedAt:
+          type: string
+          format: date-time
+          nullable: true
+        closedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - ticketId
+      - ticketNo
+      - parcelId
+      - status
+      - type
+    ExceptionRecord:
+      type: object
+      properties:
+        exceptionId:
+          type: string
+        parcelId:
+          type: string
+        appealTicketId:
+          type: string
+          nullable: true
+        exceptionType:
+          type: string
+          enum:
+          - WRONG_PICKUP
+          - MISSED_SCAN
+          - DAMAGED
+          - LOST
+        relatedCredential:
+          type: string
+          nullable: true
+        measures:
+          type: string
+          nullable: true
+        result:
+          type: string
+          nullable: true
+        operatorId:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+      required:
+      - exceptionId
+      - parcelId
+      - exceptionType
+      - operatorId
+      - occurredAt
+    OverdueAction:
+      type: object
+      properties:
+        actionId:
+          type: string
+        parcelId:
+          type: string
+        overdueDays:
+          type: integer
+        actionType:
+          type: string
+          enum:
+          - REMIND
+          - MOVE
+          - RETURN
+        channel:
+          type: string
+          nullable: true
+        operatorId:
+          type: string
+        result:
+          type: string
+          nullable: true
+        batchId:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - actionId
+      - parcelId
+      - overdueDays
+      - actionType
+      - operatorId
+      - createdAt
+    ShiftSchedule:
+      type: object
+      properties:
+        shiftId:
+          type: string
+        workDate:
+          type: string
+          format: date
+        timeSlot:
+          type: string
+        staffId:
+          type: string
+        post:
+          type: string
+        publishStatus:
+          type: string
+          enum:
+          - DRAFT
+          - PUBLISHED
+      required:
+      - shiftId
+      - workDate
+      - timeSlot
+      - staffId
+      - post
+      - publishStatus
+    StationLoad:
+      type: object
+      properties:
+        snapshotAt:
+          type: string
+          format: date-time
+        onSiteCount:
+          type: integer
+        queueEstimate:
+          type: integer
+        source:
+          type: string
+      required:
+      - snapshotAt
+      - onSiteCount
+      - queueEstimate
+      - source
+    RemainingCount:
+      type: object
+      properties:
+        recipientId:
+          type: string
+        remainingCount:
+          type: integer
+        message:
+          type: string
+      required:
+      - recipientId
+      - remainingCount
+    DuplicateCheck:
+      type: object
+      properties:
+        waybillNo:
+          type: string
+        inStock:
+          type: boolean
+        parcelId:
+          type: string
+          nullable: true
+        locationCode:
+          type: string
+          nullable: true
+      required:
+      - waybillNo
+      - inStock
+    PickupCode:
+      type: object
+      properties:
+        parcelId:
+          type: string
+        pickupCode:
+          type: string
+      required:
+      - parcelId
+      - pickupCode
+    Timeline:
+      type: object
+      properties:
+        parcelId:
+          type: string
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+              title:
+                type: string
+              occurredAt:
+                type: string
+                format: date-time
+              operatorName:
+                type: string
+                nullable: true
+              detail:
+                type: string
+                nullable: true
+      required:
+      - parcelId
+      - items
+    KioskSnapshot:
+      type: object
+      properties:
+        deviceId:
+          type: string
+        generatedAt:
+          type: string
+          format: date-time
+        validUntil:
+          type: string
+          format: date-time
+        snapshotVersion:
+          type: string
+        items:
+          type: array
+          items:
+            type: object
+          description: 设备离线核销所需的最小包裹/授权快照；具体结构在详细设计中确定
+      required:
+      - deviceId
+      - generatedAt
+      - validUntil
+      - snapshotVersion
+    OfflineBatchRecord:
+      type: object
+      properties:
+        clientRecordId:
+          type: string
+        idempotencyKey:
+          type: string
+        parcelId:
+          type: string
+        credentialType:
+          type: string
+          enum:
+          - PERSONAL
+          - AUTHORIZATION
+        credential:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+      required:
+      - clientRecordId
+      - idempotencyKey
+      - parcelId
+      - credentialType
+      - credential
+      - occurredAt
+    OfflineBatchResult:
+      type: object
+      properties:
+        batchId:
+          type: string
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              clientRecordId:
+                type: string
+              success:
+                type: boolean
+              code:
+                type: string
+              message:
+                type: string
+            required:
+            - clientRecordId
+            - success
+            - code
+            - message
+      required:
+      - batchId
+      - results
+    OverdueBatchResult:
+      type: object
+      properties:
+        batchId:
+          type: string
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              parcelId:
+                type: string
+              success:
+                type: boolean
+              code:
+                type: string
+              message:
+                type: string
+            required:
+            - parcelId
+            - success
+            - code
+            - message
+      required:
+      - batchId
+      - results
+    DashboardMetrics:
+      type: object
+      properties:
+        asOf:
+          type: string
+          format: date-time
+        inStockCount:
+          type: integer
+        todayInbound:
+          type: integer
+        todayOutbound:
+          type: integer
+        overdueRate:
+          type: number
+        exceptionCount:
+          type: integer
+        notificationDeliveredRate:
+          type: number
+        delayedSeconds:
+          type: integer
+          description: 看板数据延迟
+      required:
+      - asOf
+      - inStockCount
+      - todayInbound
+      - todayOutbound
+    StaffStats:
+      type: object
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              staffId:
+                type: string
+              displayName:
+                type: string
+              inboundCount:
+                type: integer
+              outboundCount:
+                type: integer
+              exceptionHandledCount:
+                type: integer
+      required:
+      - from
+      - to
+      - items
+    ConfigItem:
+      type: object
+      properties:
+        configKey:
+          type: string
+        configValue:
+          type: string
+        valueType:
+          type: string
+        description:
+          type: string
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - configKey
+      - configValue
+      - valueType
+    AuditLog:
+      type: object
+      properties:
+        logId:
+          type: string
+        actorId:
+          type: string
+        actorRole:
+          type: string
+        action:
+          type: string
+        objectType:
+          type: string
+        objectId:
+          type: string
+        result:
+          type: string
+        ip:
+          type: string
+          nullable: true
+        device:
+          type: string
+          nullable: true
+        occurredAt:
+          type: string
+          format: date-time
+        traceId:
+          type: string
+          nullable: true
+      required:
+      - logId
+      - actorId
+      - action
+      - objectType
+      - objectId
+      - result
+      - occurredAt
+    FileInfo:
+      type: object
+      properties:
+        fileId:
+          type: string
+        name:
+          type: string
+        contentType:
+          type: string
+        size:
+          type: integer
+      required:
+      - fileId
+      - name
+      - contentType
+      - size
+    LoginRequest:
+      type: object
+      properties:
+        credentialType:
+          type: string
+          enum:
+          - password
+          - campus_sso
+          default: password
+        account:
+          type: string
+        password:
+          type: string
+          format: password
+        campusTicket:
+          type: string
+          description: 可选：校园统一身份认证票据
+      required:
+      - credentialType
+      - account
+    DeviceTokenRequest:
+      type: object
+      properties:
+        deviceId:
+          type: string
+        deviceCredential:
+          type: string
+          format: password
+      required:
+      - deviceId
+      - deviceCredential
+    UserCreateRequest:
+      type: object
+      properties:
+        account:
+          type: string
+        displayName:
+          type: string
+        phone:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        initialPassword:
+          type: string
+          format: password
+      required:
+      - account
+      - displayName
+      - roles
+    UserStatusRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - DISABLED
+        reason:
+          type: string
+      required:
+      - status
+    UserRolesRequest:
+      type: object
+      properties:
+        roles:
+          type: array
+          items:
+            type: string
+      required:
+      - roles
+    ParcelRegisterRequest:
+      type: object
+      properties:
+        waybillNo:
+          type: string
+        company:
+          type: string
+        recipientId:
+          type: string
+          nullable: true
+        recipientPhone:
+          type: string
+        sizeType:
+          type: string
+          enum:
+          - SMALL
+          - LARGE
+      required:
+      - waybillNo
+      - recipientPhone
+      - sizeType
+    ShelveRequest:
+      type: object
+      properties:
+        locationId:
+          type: string
+      required:
+      - locationId
+    MoveRequest:
+      type: object
+      properties:
+        locationId:
+          type: string
+        reason:
+          type: string
+      required:
+      - locationId
+    CheckoutRequest:
+      type: object
+      properties:
+        parcelId:
+          type: string
+        credentialType:
+          type: string
+          enum:
+          - PERSONAL
+          - AUTHORIZATION
+        credential:
+          type: string
+        deviceId:
+          type: string
+          nullable: true
+      required:
+      - parcelId
+      - credentialType
+      - credential
+    AuthorizationCreateRequest:
+      type: object
+      properties:
+        proxyId:
+          type: string
+          nullable: true
+        validHours:
+          type: integer
+          minimum: 1
+          maximum: 168
+      required:
+      - validHours
+    AppealCreateRequest:
+      type: object
+      properties:
+        parcelId:
+          type: string
+        type:
+          type: string
+        description:
+          type: string
+        attachments:
+          type: array
+          items:
+            type: string
+      required:
+      - parcelId
+      - type
+      - description
+    AppealConclusionRequest:
+      type: object
+      properties:
+        conclusion:
+          type: string
+        measures:
+          type: string
+          nullable: true
+      required:
+      - conclusion
+    AppealCloseRequest:
+      type: object
+      properties:
+        conclusion:
+          type: string
+          nullable: true
+    AppealRejectRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+      required:
+      - reason
+    ExceptionCreateRequest:
+      type: object
+      properties:
+        parcelId:
+          type: string
+        appealTicketId:
+          type: string
+          nullable: true
+        exceptionType:
+          type: string
+          enum:
+          - WRONG_PICKUP
+          - MISSED_SCAN
+          - DAMAGED
+          - LOST
+        relatedCredential:
+          type: string
+          nullable: true
+        measures:
+          type: string
+          nullable: true
+        result:
+          type: string
+          nullable: true
+      required:
+      - parcelId
+      - exceptionType
+    OverdueRemindRequest:
+      type: object
+      properties:
+        parcelIds:
+          type: array
+          items:
+            type: string
+        channel:
+          type: string
+          nullable: true
+        batchId:
+          type: string
+          nullable: true
+      required:
+      - parcelIds
+    ReturnRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+        carrier:
+          type: string
+        handoverNo:
+          type: string
+      required:
+      - reason
+      - carrier
+      - handoverNo
+    ShiftRequest:
+      type: object
+      properties:
+        workDate:
+          type: string
+          format: date
+        timeSlot:
+          type: string
+        staffId:
+          type: string
+        post:
+          type: string
+      required:
+      - workDate
+      - timeSlot
+      - staffId
+      - post
+    ConfigValueRequest:
+      type: object
+      properties:
+        configValue:
+          type: string
+        valueType:
+          type: string
+        description:
+          type: string
+          nullable: true
+      required:
+      - configValue
+      - valueType
+    NotificationTemplateRequest:
+      type: object
+      properties:
+        channel:
+          type: string
+        title:
+          type: string
+        content:
+          type: string
+        enabled:
+          type: boolean
+      required:
+      - channel
+      - title
+      - content
+      - enabled
+    CallbackPayload:
+      type: object
+      properties:
+        notificationId:
+          type: string
+        event:
+          type: string
+        status:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        failureReason:
+          type: string
+          nullable: true
+      required:
+      - notificationId
+      - event
+      - status
+      - occurredAt
+    OfflineBatchRequest:
+      type: object
+      properties:
+        deviceId:
+          type: string
+        records:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfflineBatchRecord'
+      required:
+      - deviceId
+      - records
+    LoginResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/AuthSession'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    UserResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/User'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    UserListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/Page'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    RoleListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/Page'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    LocationListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/Page'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    ParcelResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/Parcel'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    ParcelListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/Page'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    DuplicateCheckResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/DuplicateCheck'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    PickupCodeResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/PickupCode'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    RemainingCountResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/RemainingCount'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    TimelineResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/Timeline'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    StationLoadResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/StationLoad'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    NotificationListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/Page'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    NotificationResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/Notification'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    TemplateListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/Page'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    TemplateResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/NotificationTemplate'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    CheckoutResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/CheckoutResult'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    AuthorizationResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/PickupAuthorization'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    PickupInfoResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/PickupInfo'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    OfflineBatchResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/OfflineBatchResult'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    KioskSnapshotResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/KioskSnapshot'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    AppealResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/AppealTicket'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    AppealListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/Page'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    ExceptionResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/ExceptionRecord'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    ExceptionListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/Page'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    OverdueListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/Page'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    OverdueBatchResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/OverdueBatchResult'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    ShiftResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/ShiftSchedule'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    ShiftListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/Page'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    DashboardResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/DashboardMetrics'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    StaffStatsResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/StaffStats'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    ConfigListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/Page'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    ConfigResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/ConfigItem'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    AuditLogListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/Page'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId
+    FileResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/FileInfo'
+        traceId:
+          type: string
+      required:
+      - success
+      - code
+      - message
+      - traceId

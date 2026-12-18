@@ -1,0 +1,58 @@
+%% 校园快递驿站包裹管理系统 —— 逻辑架构（概要设计 v0.1，技术中立）
+%% 对应《概要设计》图 1-2；模块编号 M1—M7 与第 4 章一致
+flowchart TB
+    subgraph TERM["终端层"]
+        direction LR
+        Mobile["移动端<br/>学生/代取人"]
+        PC["PC 端<br/>员工/站长"]
+        Kiosk["自助机客户端<br/>含本地缓存"]
+    end
+
+    subgraph ACCESS["接入层"]
+        direction LR
+        TLS["HTTPS 接入<br/>反向代理/TLS 终止"]
+        Auth["认证、会话与权限拦截"]
+        Guard["限流 · 幂等 · 审计切面"]
+    end
+
+    subgraph APP["应用服务层（模块化单体，预留拆分）"]
+        direction LR
+        M1["M1 账号与权限"]
+        M2["M2 入库与库位"]
+        M3["M3 查询与通知"]
+        M4["M4 出库与代取"]
+        M5["M5 异常与申诉"]
+        M6["M6 滞留与看板"]
+        M7["M7 配置与审计"]
+    end
+
+    subgraph INFRA["领域服务与基础设施层"]
+        direction LR
+        Domain["领域服务<br/>取件码 · 库位策略 · 幂等 · 通知重试"]
+        DB[("关系数据库")]
+        Cache[("缓存（可选）")]
+        Obj[("对象/文件存储")]
+        Port["外部适配<br/>通知/身份/快递平台"]
+        Ops["备份 · 监控 · 结构化日志"]
+    end
+
+    TERM --> ACCESS
+    ACCESS --> APP
+    APP --> INFRA
+
+    M1 --> DB
+    M2 --> DB
+    M3 --> DB
+    M4 --> DB
+    M5 --> DB
+    M6 --> DB
+    M7 --> DB
+    M2 -.-> Domain
+    M3 -.-> Domain
+    M4 -.-> Domain
+    M6 -.-> Domain
+    M3 --> Cache
+    M3 -.-> Port
+    M5 --> Obj
+    M4 --> Obj
+    M7 -.-> Ops

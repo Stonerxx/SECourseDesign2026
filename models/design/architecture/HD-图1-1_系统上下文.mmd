@@ -1,0 +1,41 @@
+%% 校园快递驿站包裹管理系统 —— 系统上下文（概要设计 v0.1，技术中立）
+%% 对应《概要设计》图 1-1；渲染：models/README.md 中的 mmdc 流程
+flowchart LR
+    subgraph ACT["参与者"]
+        direction TB
+        Student["学生/收件人"]
+        Proxy["代取人"]
+        Staff["驿站员工"]
+        Master["站长"]
+        Kiosk["自助出库机"]
+    end
+
+    subgraph TERM["终端"]
+        direction TB
+        Mobile["移动端<br/>H5/小程序"]
+        PC["PC 端<br/>员工/站长"]
+        KioskUI["自助机客户端"]
+    end
+
+    System["校园快递驿站包裹管理系统<br/>前后端分离 · HTTPS + JSON"]
+
+    subgraph EXT["外部系统（可选/可替换）"]
+        direction TB
+        Push["消息推送渠道<br/>模板消息/短信"]
+        Campus["校园统一身份认证"]
+        Express["快递平台数据接口"]
+        File["对象/文件存储"]
+    end
+
+    Student --> Mobile
+    Proxy --> Mobile
+    Staff --> PC
+    Master --> PC
+    Kiosk --> KioskUI
+    Mobile --> System
+    PC --> System
+    KioskUI --> System
+    System --> Push
+    System -.->|可选| Campus
+    System -.->|可选| Express
+    System --> File
