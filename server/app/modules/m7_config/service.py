@@ -1,0 +1,65 @@
+"""M7 配置与审计：参数读取（带缓存语义）、变更留痕、审计查询（《详细设计》3.7）。"""
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ... import models
+from ...audit import BizError, audit
+from ...config import DEFAULT_CONFIGS
+from ...serializers import audit_to_dict, config_to_dict
+
+
+def get_config_value(db: Session, key: str, default: str | None = None) -> str:
+    row = db.execute(select(models.SystemConfig).where(models.SystemConfig.config_key == key)).scalar_one_or_none()
+    if row is None:
+        if key in DEFAULT_CONFIGS:
+            row = models.SystemConfig(config_key=key, config_value=DEFAULT_CONFIGS[key],
+                                      value_type="integer" if DEFAULT_CONFIGS[key].isdigit() else "string",
+                                      description="系统默认")
+            db.add(row)
+            db.commit()
+            return DEFAULT_CONFIGS[key]
+        if default is None:
+            raise BizError("CONFIG_NOT_FOUND", f"配置键不存在：{key}", 404)
+        return default
+    return row.config_value
+
+
+def list_configs(db: Session) -> list[dict]:
+    rows = db.execute(select(models.SystemConfig).order_by(models.SystemConfig.config_key)).scalars().all()
+    return [config_to_dict(c) for c in rows]
+
+
+def put_config(db: Session, operator: models.SysUser, key: str, value: str) -> dict:
+    row = db.execute(select(models.SystemConfig).where(models.SystemConfig.config_key == key)).scalar_one_or_none()
+    if row is None:
+        row = models.SystemConfig(config_key=key, config_value=value,
+                                  value_type="integer" if value.isdigit() else "string",
+                                  description="自定义", updated_by=operator.user_id)
+        db.add(row)
+    else:
+        row.config_value = value
+        row.updated_by = operator.user_id
+        row.version += 1
+    db.commit()
+    audit(db, operator.user_id, None, "配置变更", "SUCCESS", object_type="system_config", object_id=key,
+          detail=f"新值 {value}（版本 {row.version}，支持回滚）")
+    return config_to_dict(row)
+
+
+def query_audit(db: Session, page: int, size: int, action: str | None = None,
+                object_id: str | None = None, actor_id: str | None = None) -> dict:
+    from sqlalchemy import true
+    cond = true()
+    if action:
+        cond = cond & (models.AuditLog.action == action)
+    if object_id:
+        cond = cond & (models.AuditLog.object_id == object_id)
+    if actor_id:
+        cond = cond & (models.AuditLog.actor_id == actor_id)
+    from sqlalchemy import func
+    total = db.execute(select(func.count()).select_from(models.AuditLog).where(cond)).scalar()
+    rows = db.execute(
+        select(models.AuditLog).where(cond).order_by(models.AuditLog.occurred_at.desc())
+        .offset((page - 1) * size).limit(size)
+    ).scalars().all()
+    return {"total": total, "items": [audit_to_dict(a) for a in rows], "page": page, "size": size}

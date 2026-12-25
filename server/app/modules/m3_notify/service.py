@@ -1,0 +1,184 @@
+"""M3 查询与通知：包裹查询、发件箱、发送/重试、人流（《详细设计》3.3、4.5；ADR-0005/0008）。"""
+import json
+from datetime import datetime
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ... import models
+from ...audit import BizError, audit
+from ...config import DEFAULT_CONFIGS
+from ...deps import get_roles
+from ...serializers import location_to_dict, notification_to_dict, parcel_to_dict
+from ...models import to_iso
+from ..m7_config.service import get_config_value
+
+# ---------------------------------------------------------------- 通知适配器（ADR-0008）
+
+class MockSmsAdapter:
+    """模拟短信渠道：演示用，直接回执送达；生产接入真实网关时替换本类（接口不变）。"""
+    name = "sms-mock"
+
+    def send(self, notification: models.Notification) -> str:
+        return "DELIVERED"
+
+
+class InAppAdapter:
+    """站内通知：发件即送达。"""
+    name = "inapp"
+
+    def send(self, notification: models.Notification) -> str:
+        return "DELIVERED"
+
+
+ADAPTERS = {"inapp": InAppAdapter(), "sms-mock": MockSmsAdapter()}
+
+
+def emit(db: Session, parcel: models.Parcel | None, template_code: str, params: dict,
+         recipient_id: str | None = None, channel: str = "inapp") -> models.Notification:
+    """业务事务内写发件箱记录（ADR-0005）；调用方在事务提交前调用。"""
+    n = models.Notification(
+        parcel_id=parcel.parcel_id if parcel else None,
+        recipient_id=recipient_id or (parcel.recipient_id if parcel else None),
+        channel=channel, template_code=template_code,
+        template_params=json.dumps(params, ensure_ascii=False),
+        status="PENDING",
+    )
+    db.add(n)
+    db.commit()
+    return n
+
+
+def dispatch_pending(db: Session) -> dict:
+    """工作进程：扫描待发送/可重试通知，适配器发送并回写送达状态（《详细设计》4.5）。"""
+    retry_max = int(get_config_value(db, "notification.retry_max", DEFAULT_CONFIGS["notification.retry_max"]))
+    rows = db.execute(
+        select(models.Notification).where(
+            models.Notification.status.in_(["PENDING", "RETRIED"]),
+            models.Notification.retry_count < retry_max,
+        )
+    ).scalars().all()
+    sent, failed = 0, 0
+    for n in rows:
+        adapter = ADAPTERS.get(n.channel)
+        try:
+            result = adapter.send(n)
+            n.status = result            # DELIVERED
+            n.delivered_at = datetime.utcnow()
+            n.send_at = n.send_at or datetime.utcnow()
+            sent += 1
+        except Exception as exc:
+            n.retry_count += 1
+            n.send_at = datetime.utcnow()
+            if n.retry_count >= retry_max:
+                n.status = "UNDELIVERED"
+                n.fail_reason = f"{type(exc).__name__}: {exc}"[:250]
+            else:
+                n.status = "RETRIED"
+            failed += 1
+        db.commit()
+    return {"sent": sent, "failed": failed}
+
+
+# ---------------------------------------------------------------- 查询（M3）
+
+def my_parcels(db: Session, user: models.SysUser, page: int, size: int) -> dict:
+    cond = models.Parcel.recipient_id == user.user_id
+    total = db.execute(select(func.count()).select_from(models.Parcel).where(cond)).scalar()
+    rows = db.execute(
+        select(models.Parcel).where(cond).order_by(models.Parcel.inbound_at.desc())
+        .offset((page - 1) * size).limit(size)
+    ).scalars().all()
+    items = [parcel_to_dict(p, db.get(models.Location, p.current_location_id) if p.current_location_id else None,
+                            viewer_id=user.user_id, show_full_code=True) for p in rows]
+    return {"total": total, "items": items, "page": page, "size": size}
+
+
+def lookup(db: Session, user: models.SysUser, waybill_no: str) -> dict:
+    """非驿站取件码自助换查（US-13）：只返回本人包裹。"""
+    p = db.execute(
+        select(models.Parcel).where(models.Parcel.waybill_no == waybill_no,
+                                    models.Parcel.recipient_id == user.user_id)
+    ).scalar_one_or_none()
+    if p is None:
+        raise BizError("LOOKUP_NOT_FOUND", "未找到您的包裹：包裹尚未上架或已退回", 404)
+    loc = db.get(models.Location, p.current_location_id) if p.current_location_id else None
+    data = parcel_to_dict(p, loc, viewer_id=user.user_id, show_full_code=True)
+    data["hint"] = "包裹尚未上架，请稍后再查" if p.status == "ARRIVED" else None
+    return data
+
+
+def timeline(db: Session, parcel: models.Parcel, viewer: models.SysUser) -> dict:
+    """包裹全流程时间线（US-18）：合并入库/上架/移位/出库/通知/申诉六类记录。"""
+    items = [{"type": "INBOUND", "title": "包裹入库", "occurredAt": to_iso(parcel.inbound_at),
+              "operatorName": "系统", "detail": f"运单 {parcel.waybill_no}"}]
+    if parcel.shelved_at:
+        items.append({"type": "SHELVE", "title": "上架", "occurredAt": to_iso(parcel.shelved_at),
+                      "operatorName": None, "detail": f"取件码 {parcel.pickup_code or '-'}"})
+    for c in db.execute(select(models.LocationChange).where(models.LocationChange.parcel_id == parcel.parcel_id)
+                        .order_by(models.LocationChange.changed_at)).scalars().all():
+        frm = db.get(models.Location, c.from_location_id) if c.from_location_id else None
+        to = db.get(models.Location, c.to_location_id) if c.to_location_id else None
+        op = db.get(models.SysUser, c.operator_id)
+        items.append({"type": "LOCATION", "title": {"SHELVE": "上架", "MOVE": "移位", "RETURN": "退回登记"}.get(c.change_type, c.change_type),
+                      "occurredAt": to_iso(c.changed_at),
+                      "operatorName": op.display_name if op else None,
+                      "detail": f"{(frm.location_code if frm else '-')} → {(to.location_code if to else '-')}" + (f"（{c.reason}）" if c.reason else "")})
+    for o in db.execute(select(models.OutboundRecord).where(models.OutboundRecord.parcel_id == parcel.parcel_id)).scalars().all():
+        op = db.get(models.SysUser, o.operator_id)
+        items.append({"type": "OUTBOUND", "title": "出库核销", "occurredAt": to_iso(o.occurred_at),
+                      "operatorName": op.display_name if op else None,
+                      "detail": f"凭证类型 {o.credential_type}，来源 {o.source}"})
+    for n in db.execute(select(models.Notification).where(models.Notification.parcel_id == parcel.parcel_id)).scalars().all():
+        items.append({"type": "NOTIFY", "title": f"通知（{n.template_code}）", "occurredAt": to_iso(n.created_at),
+                      "operatorName": "系统", "detail": n.status})
+    for t in db.execute(select(models.AppealTicket).where(models.AppealTicket.parcel_id == parcel.parcel_id)).scalars().all():
+        items.append({"type": "APPEAL", "title": f"申诉工单 {t.ticket_no}", "occurredAt": to_iso(t.created_at),
+                      "operatorName": None, "detail": t.status})
+    if parcel.returned_at:
+        items.append({"type": "RETURN", "title": "退回", "occurredAt": to_iso(parcel.returned_at),
+                      "operatorName": None,
+                      "detail": f"{parcel.return_reason or ''} 承运方 {parcel.return_carrier or '-'}"})
+    items.sort(key=lambda x: x["occurredAt"] or "")
+    return {"parcelId": parcel.parcel_id, "items": items}
+
+
+def station_load(db: Session) -> dict:
+    snap = db.execute(select(models.StationLoadSnapshot)
+                      .order_by(models.StationLoadSnapshot.snapshot_at.desc())).scalars().first()
+    if snap is None:
+        return {"snapshotAt": None, "onSiteCount": 0, "queueEstimate": 0, "source": "auto", "level": "空闲"}
+    q = snap.queue_estimate
+    level = "繁忙" if q >= 15 else ("一般" if q >= 5 else "空闲")
+    data = {"snapshotAt": to_iso(snap.snapshot_at), "onSiteCount": snap.on_site_count,
+            "queueEstimate": q, "source": snap.source, "level": level}
+    if level != "空闲":
+        data["hint"] = "建议错峰取件"    # US-12
+    return data
+
+
+def my_notifications(db: Session, user: models.SysUser, page: int, size: int) -> dict:
+    cond = models.Notification.recipient_id == user.user_id
+    total = db.execute(select(func.count()).select_from(models.Notification).where(cond)).scalar()
+    rows = db.execute(
+        select(models.Notification).where(cond).order_by(models.Notification.created_at.desc())
+        .offset((page - 1) * size).limit(size)
+    ).scalars().all()
+    return {"total": total, "items": [notification_to_dict(n) for n in rows], "page": page, "size": size}
+
+
+def retry_notification(db: Session, operator: models.SysUser, notification_id: str) -> dict:
+    n = db.execute(select(models.Notification)
+                   .where(models.Notification.notification_id == notification_id)).scalar_one_or_none()
+    if n is None:
+        raise BizError("NOTIFICATION_NOT_FOUND", "通知不存在", 404)
+    if n.status not in ("UNDELIVERED", "RETRIED"):
+        raise BizError("STATUS_CONFLICT", f"通知状态为 {n.status}，无需重试", 409)
+    n.status = "PENDING"
+    n.retry_count = 0
+    n.fail_reason = None
+    db.commit()
+    audit(db, operator.user_id, None, "通知重试", "SUCCESS", object_type="notification", object_id=notification_id)
+    dispatch_pending(db)
+    db.refresh(n)
+    return notification_to_dict(n)

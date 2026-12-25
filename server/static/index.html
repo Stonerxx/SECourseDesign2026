@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>校园快递驿站 · 包裹管理系统</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header id="topbar" class="hidden">
+    <div class="brand">📦 驿站包裹管理</div>
+    <div class="user-box">
+      <span id="who"></span>
+      <button id="logoutBtn" class="btn ghost">退出</button>
+    </div>
+  </header>
+
+  <main id="app">
+    <!-- 登录 -->
+    <section id="view-login" class="card center">
+      <h2>登录</h2>
+      <p class="muted">学生 / 员工 / 站长共用入口，按角色分流</p>
+      <label>账号<input id="loginAccount" placeholder="学号 / 手机号 / 工号"></label>
+      <label>口令<input id="loginPassword" type="password" placeholder="口令"></label>
+      <button class="btn primary" onclick="doLogin()">登录</button>
+      <p id="loginMsg" class="err"></p>
+      <p class="muted small">演示账号：stu20260001/stu123 · staff01/staff123 · manager01/manager123</p>
+    </section>
+
+    <!-- 学生端 -->
+    <section id="view-student" class="hidden">
+      <nav class="tabs" id="studentTabs">
+        <button data-tab="myParcels" class="active">我的包裹</button>
+        <button data-tab="notifications">通知</button>
+        <button data-tab="authorize">代取授权</button>
+        <button data-tab="appeals">申诉</button>
+        <button data-tab="lookup">换查取件码</button>
+      </nav>
+      <div id="tab-myParcels" class="tab"></div>
+      <div id="tab-notifications" class="tab hidden"></div>
+      <div id="tab-authorize" class="tab hidden"></div>
+      <div id="tab-appeals" class="tab hidden"></div>
+      <div id="tab-lookup" class="tab hidden"></div>
+    </section>
+
+    <!-- 员工/站长端 -->
+    <section id="view-staff" class="hidden">
+      <nav class="tabs" id="staffTabs">
+        <button data-tab="intake" class="active">入库上架</button>
+        <button data-tab="parcels">包裹查询</button>
+        <button data-tab="checkout">出库核销</button>
+        <button data-tab="overdue">滞留管理</button>
+        <button data-tab="appealManage">申诉处理</button>
+        <button data-tab="managerOnly" id="managerTabBtn" class="hidden">看板/排班/配置</button>
+      </nav>
+      <div id="tab-intake" class="tab"></div>
+      <div id="tab-parcels" class="tab hidden"></div>
+      <div id="tab-checkout" class="tab hidden"></div>
+      <div id="tab-overdue" class="tab hidden"></div>
+      <div id="tab-appealManage" class="tab hidden"></div>
+      <div id="tab-managerOnly" class="tab hidden"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

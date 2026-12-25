@@ -1,0 +1,278 @@
+/* 校园快递驿站包裹管理系统 — 原生 SPA（ADR-0010）。 */
+const API = "/api/v1";
+let token = localStorage.getItem("cpsms_token") || "";
+let me = null;
+
+const $ = (id) => document.getElementById(id);
+
+async function api(method, path, body, headers = {}) {
+  const res = await fetch(API + path, {
+    method,
+    headers: { "Content-Type": "application/json", Authorization: token ? "Bearer " + token : "", ...headers },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({ success: false, message: "响应解析失败" }));
+  if (!data.success) throw new Error(data.message || data.code || "请求失败");
+  return data;
+}
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg; t.classList.remove("hidden");
+  setTimeout(() => t.classList.add("hidden"), 2600);
+}
+
+const STATUS_CN = { IN_TRANSIT: "在途", ARRIVED: "到件·待上架", SHELVED: "已上架", PICKED_UP: "已取件", OVERDUE: "滞留", RETURNED: "已退回" };
+const BADGE = { SHELVED: "green", ARRIVED: "orange", OVERDUE: "orange", PICKED_UP: "gray", RETURNED: "red", IN_TRANSIT: "" };
+
+function parcelCard(p, withCode) {
+  const code = withCode && p.pickupCode ? `<p>取件码：<span class="code">${p.pickupCode}</span></p>` : "";
+  const loc = p.locationHint ? `<p>📌 ${p.locationHint}</p>` : "";
+  return `<div class="list-item">
+    <span class="badge ${BADGE[p.status] || ""}">${STATUS_CN[p.status] || p.status}</span>
+    <h4>${p.waybillNo}（${p.sizeType === "LARGE" ? "大件" : "小件"}）</h4>
+    ${code}${loc}
+    <p class="muted small">入库 ${(p.inboundAt || "").replace("T", " ").slice(0, 16)}</p>
+  </div>`;
+}
+
+/* ---------------- 登录 ---------------- */
+async function doLogin() {
+  try {
+    const r = await api("POST", "/auth/login", { account: $("loginAccount").value.trim(), password: $("loginPassword").value });
+    token = r.data.token; me = r.data.user;
+    localStorage.setItem("cpsms_token", token);
+    enterApp();
+  } catch (e) { $("loginMsg").textContent = e.message; }
+}
+
+function enterApp() {
+  $("view-login").classList.add("hidden");
+  $("topbar").classList.remove("hidden");
+  $("who").textContent = `${me.displayName}（${me.roles.join("/")}）`;
+  const isStaff = me.roles.includes("staff") || me.roles.includes("manager");
+  $("view-student").classList.toggle("hidden", isStaff);
+  $("view-staff").classList.toggle("hidden", !isStaff);
+  if (me.roles.includes("manager")) $("managerTabBtn").classList.remove("hidden");
+  if (isStaff) refreshStaffTabs() + showStaffTab("intake");
+  else refreshStudentTabs() + showStudentTab("myParcels");
+}
+
+$("logoutBtn").onclick = () => { localStorage.removeItem("cpsms_token"); location.reload(); };
+
+function bindTabs(navId, showFn) {
+  $(navId).querySelectorAll("button").forEach((b) => (b.onclick = () => showFn(b.dataset.tab)));
+}
+
+/* ---------------- 学生端 ---------------- */
+function showStudentTab(name) {
+  $("studentTabs").querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  ["myParcels", "notifications", "authorize", "appeals", "lookup"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== name));
+}
+
+async function refreshStudentTabs() {
+  const r = await api("GET", "/my/parcels");
+  $("tab-myParcels").innerHTML = r.data.items.length
+    ? r.data.items.map((p) => parcelCard(p, true)).join("") + `<p class="muted small">共 ${r.data.total} 件</p>`
+    : `<p class="muted">暂无包裹</p>`;
+  const n = await api("GET", "/notifications");
+  $("tab-notifications").innerHTML = n.data.items.length
+    ? n.data.items.map((x) => `<div class="list-item"><span class="badge ${x.status === "DELIVERED" ? "green" : x.status === "UNDELIVERED" ? "red" : "orange"}">${x.status}</span><h4>${x.templateCode}</h4><p class="muted small">${(x.deliveredAt || x.sendAt || "").replace("T", " ").slice(0, 16)}</p></div>`).join("")
+    : `<p class="muted">暂无通知</p>`;
+  const ap = await api("GET", "/appeals");
+  $("tab-appeals").innerHTML = ap.data.items.length
+    ? ap.data.items.map((t) => `<div class="list-item"><span class="badge orange">${t.status}</span><h4>${t.ticketNo}</h4><p>${t.description}</p>${t.conclusion ? `<p>结论：${t.conclusion}</p>` : ""}</div>`).join("")
+    : `<p class="muted">暂无申诉</p>`;
+  const m = await api("GET", "/my/parcels?size=100");
+  const opts = m.data.items.filter((p) => ["SHELVED", "OVERDUE"].includes(p.status))
+    .map((p) => `<option value="${p.parcelId}">${p.waybillNo}（${p.status === "SHELVED" ? "已上架" : "滞留"}）</option>`).join("");
+  $("tab-authorize").innerHTML = `
+    <label>选择包裹<select id="authParcel">${opts}</select></label>
+    <label>代取人账号（学号/手机号）<input id="authProxy" placeholder="如 stu20260002"></label>
+    <label>有效期（小时）<input id="authHours" type="number" value="24" min="1" max="168"></label>
+    <div class="btn-row"><button class="btn primary" onclick="doAuthorize()">生成动态码</button></div>
+    <div id="authResult" class="list-item hidden"></div>`;
+  $("tab-lookup").innerHTML = `
+    <label>运单号<input id="lookupNo" placeholder="如 SF20261225001"></label>
+    <div class="btn-row"><button class="btn primary" onclick="doLookup()">换查</button></div>
+    <div id="lookupResult"></div>`;
+}
+
+async function doAuthorize() {
+  try {
+    const proxy = $("authProxy").value.trim();
+    const r = await api("POST", `/parcels/${$("authParcel").value}/authorizations`,
+      { proxyId: proxy || null, validHours: parseInt($("authHours").value) || 24 });
+    const box = $("authResult");
+    box.classList.remove("hidden");
+    box.innerHTML = `<h4>动态码（仅展示一次）</h4><p class="code" style="font-size:26px">${r.data.code}</p>
+      <p class="muted small">有效期至 ${(r.data.validTo || "").replace("T", " ").slice(0, 16)}</p>`;
+  } catch (e) { toast(e.message); }
+}
+
+async function doLookup() {
+  try {
+    const r = await api("GET", `/parcels/lookup?waybillNo=${encodeURIComponent($("lookupNo").value.trim())}`);
+    $("lookupResult").innerHTML = parcelCard(r.data, true) + (r.data.hint ? `<p class="err">${r.data.hint}</p>` : "");
+  } catch (e) { $("lookupResult").innerHTML = `<p class="err">${e.message}</p>`; }
+}
+
+/* ---------------- 员工/站长端 ---------------- */
+function showStaffTab(name) {
+  $("staffTabs").querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  ["intake", "parcels", "checkout", "overdue", "appealManage", "managerOnly"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== name));
+}
+
+async function refreshStaffTabs() {
+  /* 入库上架 */
+  $("tab-intake").innerHTML = `
+    <label>运单号<input id="inWaybill" placeholder="如 SF20261225001"></label>
+    <label>快递公司<input id="inCompany" placeholder="如 顺丰"></label>
+    <label>收件人手机号<input id="inPhone" placeholder="138****1234"></label>
+    <label>包裹类型<select id="inSize"><option value="SMALL">小件</option><option value="LARGE">大件</option></select></label>
+    <div class="btn-row"><button class="btn primary" onclick="doIntake()">入库登记</button></div>
+    <div id="intakeResult"></div>`;
+  /* 包裹查询 */
+  $("tab-parcels").innerHTML = `
+    <label>关键字（运单/取件码）<input id="searchKw" placeholder="留空查全部"></label>
+    <div class="btn-row"><button class="btn primary" onclick="doSearch()">查询</button></div>
+    <div id="searchResult"></div>`;
+  /* 核销 */
+  $("tab-checkout").innerHTML = `
+    <label>包裹 ID 或取件码<input id="ckParcel" placeholder="扫码/输入"></label>
+    <label>凭证（取件码 / 代取动态码）<input id="ckCredential"></label>
+    <label>凭证类型<select id="ckType"><option value="PERSONAL">本人取件码</option><option value="AUTHORIZATION">代取授权码</option></select></label>
+    <div class="btn-row"><button class="btn primary" onclick="doCheckout()">核销出库</button></div>
+    <div id="checkoutResult"></div>`;
+  /* 滞留 */
+  const od = await api("GET", "/overdue?size=100");
+  $("tab-overdue").innerHTML = `<div class="btn-row"><button class="btn primary" onclick="refreshOverdue()">刷新</button></div>
+    <div id="overdueList">${od.data.items.map((p) => `<div class="list-item">
+      <input type="checkbox" class="od-check" value="${p.parcelId}">
+      <span class="badge orange">${p.overdueDays > 0 ? "超期 " + p.overdueDays + " 天" : "临期"}</span>
+      <h4>${p.waybillNo}</h4><p>${p.locationHint || "-"} · 收件人 ${p.recipientPhoneMasked}</p></div>`).join("") || '<p class="muted">暂无滞留/临期包裹</p>'}</div>
+    <div class="btn-row"><button class="btn primary" onclick="doRemind()">批量催取</button>
+    <button class="btn danger" onclick="doReturn()">登记退回</button></div>`;
+  /* 申诉处理 */
+  const ap = await api("GET", "/appeals?size=50");
+  $("tab-appealManage").innerHTML = ap.data.items.map((t) => `<div class="list-item">
+      <span class="badge orange">${t.status}</span><h4>${t.ticketNo} · ${t.type}</h4><p>${t.description}</p>
+      ${t.status === "PENDING" ? `<button class="btn sm primary" onclick="doAccept('${t.ticketId}')">受理</button>` : ""}
+      ${t.status === "PROCESSING" ? `<input id="conc-${t.ticketId}" placeholder="处理结论"><button class="btn sm" onclick="doConclude('${t.ticketId}')">写结论</button> <button class="btn sm" onclick="doClose('${t.ticketId}')">关闭</button>` : ""}
+      ${t.status === "TO_CONFIRM" ? `<button class="btn sm primary" onclick="doClose('${t.ticketId}')">关闭办结</button>` : ""}
+      ${t.conclusion ? `<p>结论：${t.conclusion}</p>` : ""}
+    </div>`).join("") || '<p class="muted">暂无申诉工单</p>';
+  /* 站长 */
+  if (me.roles.includes("manager")) {
+    const dm = await api("GET", "/dashboard/metrics");
+    const d = dm.data;
+    const st = await api("GET", "/dashboard/staff");
+    $("tab-managerOnly").innerHTML = `
+      <div class="kpi">
+        <div class="k"><b>${d.inStockCount}</b><span>在库量</span></div>
+        <div class="k"><b>${d.overdueRate * 100}%</b><span>滞留率</span></div>
+        <div class="k"><b>${d.todayInboundCount}</b><span>今日入库</span></div>
+        <div class="k"><b>${d.todayOutboundCount}</b><span>今日出库</span></div>
+      </div>
+      <p class="muted small">快照 ${(d.snapshotAt || "").replace("T", " ").slice(0, 19)} ${d.peakWarning ? "· ⚠️ 高峰预警" : ""}</p>
+      <h4>员工统计（今日/本周）</h4>
+      <table><tr><th>员工</th><th>入库</th><th>核销</th><th>异常登记</th></tr>
+      ${st.data.items.map((s) => `<tr><td>${s.displayName}</td><td>${s.today.inbound}/${s.week.inbound}</td><td>${s.today.outbound}/${s.week.outbound}</td><td>${s.today.exception}/${s.week.exception}</td></tr>`).join("")}</table>
+      <h4 style="margin-top:12px">排班</h4>
+      <label>日期<input id="shiftDate" type="date"></label>
+      <label>时段<input id="shiftSlot" placeholder="如 早班 8:00-12:00"></label>
+      <label>岗位<input id="shiftPost" placeholder="如 入库/核销/咨询"></label>
+      <div class="btn-row"><button class="btn primary" onclick="doShift()">新增排班</button></div>
+      <div id="shiftList"></div>`;
+    const sh = await api("GET", "/shifts?size=50");
+    $("shiftList").innerHTML = sh.data.items.map((s) => `<div class="list-item"><span class="badge ${s.publishStatus === "PUBLISHED" ? "green" : "gray"}">${s.publishStatus}</span><h4>${s.workDate} ${s.timeSlot} · ${s.post}</h4>
+      ${s.publishStatus === "DRAFT" ? `<button class="btn sm" onclick="doPublish('${s.shiftId}')">发布</button>` : ""}</div>`).join("") || '<p class="muted">暂无排班</p>';
+  }
+}
+
+/* ---- 员工操作 ---- */
+async function doIntake() {
+  try {
+    const r = await api("POST", "/parcels", {
+      waybillNo: $("inWaybill").value.trim(), company: $("inCompany").value.trim(),
+      recipientPhone: $("inPhone").value.trim(), sizeType: $("inSize").value,
+    });
+    const rec = await api("GET", `/locations/recommendations?size_type=${$("inSize").value}`);
+    const opts = rec.data.map((l) => `<option value="${l.locationId}">${l.locationCode}（余 ${l.capacity - l.occupancy}）</option>`).join("");
+    $("intakeResult").innerHTML = `<div class="list-item"><h4>入库成功 · 待上架</h4><p>运单 ${r.data.waybillNo}</p>
+      <label>选择库位<select id="shelveLoc">${opts}</select></label>
+      <div class="btn-row"><button class="btn primary" onclick="doShelve('${r.data.parcelId}')">确认上架</button></div></div>`;
+  } catch (e) { $("intakeResult").innerHTML = `<p class="err">${e.message}</p>`; }
+}
+
+async function doShelve(parcelId) {
+  try {
+    const r = await api("POST", `/parcels/${parcelId}/shelve`, { locationId: $("shelveLoc").value });
+    $("intakeResult").innerHTML = `<div class="list-item"><span class="badge green">已上架</span>
+      <h4>${r.data.waybillNo}</h4><p>📌 ${r.data.locationHint}</p>
+      <p>取件码：<span class="code">${r.data.pickupCode}</span></p></div>`;
+    toast("上架成功，取件通知已进入发件箱");
+  } catch (e) { toast(e.message); }
+}
+
+async function doSearch() {
+  try {
+    const kw = $("searchKw").value.trim();
+    const r = await api("GET", `/parcels?keyword=${encodeURIComponent(kw)}`);
+    $("searchResult").innerHTML = r.data.items.map((p) => parcelCard(p, true)).join("") || '<p class="muted">无结果</p>';
+  } catch (e) { toast(e.message); }
+}
+
+async function doCheckout() {
+  try {
+    const val = $("ckParcel").value.trim();
+    const body = { parcelId: val, credentialType: $("ckType").value, credential: $("ckCredential").value.trim() };
+    const r = await api("POST", `/outbound/checkout?Idempotency-Key=${Date.now()}`, body);
+    $("checkoutResult").innerHTML = `<div class="list-item"><span class="badge green">出库成功</span><h4>${r.data.message}</h4></div>`;
+    toast(r.data.message);
+  } catch (e) { $("checkoutResult").innerHTML = `<p class="err">${e.message}</p>`; }
+}
+
+async function refreshOverdue() { await refreshStaffTabs(); showStaffTab("overdue"); }
+
+async function doRemind() {
+  const ids = [...document.querySelectorAll(".od-check:checked")].map((c) => c.value);
+  if (!ids.length) return toast("请先勾选包裹");
+  const r = await api("POST", "/overdue/remind", { parcelIds: ids });
+  toast(`${r.data.results.filter((x) => x.success).length} 件催取已发送`);
+  refreshOverdue();
+}
+
+async function doReturn() {
+  const ids = [...document.querySelectorAll(".od-check:checked")].map((c) => c.value);
+  if (ids.length !== 1) return toast("请勾选 1 件登记退回");
+  try {
+    await api("POST", `/parcels/${ids[0]}/return`, { reason: "超期未取", carrier: "中通", handoverNo: "H" + Date.now() });
+    toast("退回已登记"); refreshOverdue();
+  } catch (e) { toast(e.message); }
+}
+
+async function doAccept(id) { await api("POST", `/appeals/${id}/accept`); toast("已受理"); refreshStaffTabs(); showStaffTab("appealManage"); }
+async function doConclude(id) { await api("POST", `/appeals/${id}/conclusion`, { conclusion: $(`conc-${id}`).value }); toast("结论已记录"); refreshStaffTabs(); showStaffTab("appealManage"); }
+async function doClose(id) { await api("POST", `/appeals/${id}/close`, { conclusion: null }); toast("已关闭"); refreshStaffTabs(); showStaffTab("appealManage"); }
+
+async function doShift() {
+  try {
+    await api("POST", "/shifts", { workDate: $("shiftDate").value, timeSlot: $("shiftSlot").value.trim(), staffId: "", post: $("shiftPost").value.trim() });
+    toast("排班已新增"); refreshStaffTabs(); showStaffTab("managerOnly");
+  } catch (e) { toast(e.message); }
+}
+async function doPublish(id) { await api("POST", `/shifts/${id}/publish`); toast("已发布"); refreshStaffTabs(); showStaffTab("managerOnly"); }
+
+/* ---- 启动 ---- */
+bindTabs("studentTabs", showStudentTab);
+bindTabs("staffTabs", showStaffTab);
+if (token) {
+  (async () => {
+    try {
+      const r = await api("GET", "/auth/me");
+      me = r.data;
+      enterApp();
+    } catch (e) { localStorage.removeItem("cpsms_token"); $("view-login").classList.remove("hidden"); }
+  })();
+}
