@@ -1,67 +1,66 @@
 # 校园快递驿站包裹管理系统 (Campus Parcel Station Management System)
 
-> **项目状态**：✅ 需求定稿 SRS v1.1（组内评审通过）→ ✅ 分析模型 v1.0 定稿 → ✅ 概要设计 / 数据库设计 / 接口文档 v0.1 草稿（待评审）
-> **版本**：v0.1-alpha
+> **项目状态**：✅ 需求定稿 SRS v1.1（组内评审通过）→ ✅ 分析模型 v1.0 定稿 → ✅ 概要设计/数据库设计/接口文档 → ✅ 详细设计 + 迭代计划（第 15 周评审）→ 🚧 编码阶段（迭代一已启动，CI 绿灯）
+> **版本**：v0.1.0（首个可运行版本 Tag）　|　CI：[![CI](https://github.com/Stonerxx/SECourseDesign2026/actions/workflows/ci.yml/badge.svg)](https://github.com/Stonerxx/SECourseDesign2026/actions)
 
 ## 📖 项目简介
-本项目旨在为高校快递驿站提供一套轻量级、高效率的**微型仓储管理系统（Mini-WMS）**。系统聚焦于包裹“到件之后”的驿站内部流转环节，通过数字化手段解决取件排队、错拿丢件、滞留件堆积及代取不便等真实痛点。
+本项目旨在为高校快递驿站提供一套轻量级、高效率的**微型仓储管理系统（Mini-WMS）**。系统聚焦于包裹"到件之后"的驿站内部流转环节，通过数字化手段解决取件排队、错拿丢件、滞留件堆积及代取不便等真实痛点。
 
 > **系统边界说明**：本系统仅负责包裹到达驿站后的入库、上架、通知、出库及异常处理环节，不涉及上游快递公司的揽收与干线运输，不涉及支付交易行为。
 
 ## 🎯 业务背景与痛点
-通过对校园快递驿站的初步观察与干系人访谈，我们识别出以下核心痛点：
 1. **高峰期拥堵**：取件排队时间长，人工核对效率低。
 2. **找件困难**：包裹乱堆放，缺乏库位管理，员工找件耗时。
 3. **代取安全**：简单截图取件码容易泄露，缺乏可信的代取授权机制。
 4. **异常件难追溯**：错件、漏件、滞留件缺乏状态跟踪与申诉流转机制。
 
-## 👥 目标用户角色 (Role Matrix)
-系统初步规划包含以下用户角色（后续可能随调研细化）：
-- **学生/收件人**：接收取件通知，出示取件码，发起代取授权或异常申诉。
-- **驿站员工**：包裹入库登记、上架库位分配、扫码核销出库。
-- **驿站站长**：员工排班管理、异常申诉审批、滞留件退回处理、数据报表查看。
-- **代取人**：通过被授权的动态凭证代为领取包裹。
+## 🚀 运行说明（clone 即跑）
 
-## ✨ 核心业务模块 (初步规划)
-基于当前分析，系统核心业务闭环如下：
-- **入库管理**：单件扫码/批量导入录入、库位分配算法（如：A区-03架-2层）。
-- **出库核销**：取件码/扫码强校验出库、防重复出库（幂等性设计）。
-- **代取授权**：线上发起代取请求，生成具有时效性的动态授权码。
-- **异常与滞留管理**：超时滞留预警、一键退回登记、错件/丢件申诉工单流转。
-- **看板与报表**：站长端实时看板（在库量、今日入库/出库量、滞留率）。
+```bash
+cd server
+pip install -r requirements.txt
+python scripts/init_db.py          # 建表 + 种子账号/库位/配置
+python scripts/seed_demo.py        # 可选：演示数据（3 件包裹入库上架）
+uvicorn app.main:app --port 8000   # 访问 http://localhost:8000
+```
 
-## 🔄 核心领域模型 (Domain Model - 预研)
-系统围绕**包裹生命周期**展开，初步状态机流转如下（技术风险点：需保证并发核销时的状态机一致性）：
-`在途(In Transit) -> 到件(Arrived) -> 已上架(Stored) -> 已取件(Picked Up) / 滞留(Overdue) / 退回(Returned)`
+- 演示账号：`stu20260001/stu123`（学生）、`staff01/staff123`（员工）、`manager01/manager123`（站长）
+- 接口文档：`http://localhost:8000/api/docs`（自动生成的 OpenAPI，契约见 docs/api/openapi.yaml）
+- 部署说明（服务器/客户端/数据库/网络拓扑）：[docs/design/部署图.md](docs/design/部署图.md)
+- 开发/演示用 SQLite（零安装）；生产预留 MySQL（ADR-0003）
 
-## 🔌 外部集成点 (External Integration)
-- **消息推送服务**：初步计划接入微信公众号模板消息或短信网关，用于推送取件码及滞留提醒。*(具体选型待定)*
+## 📂 八类交付物索引（评分标准·资料齐全）
 
-## 🛠️ 技术栈 (待定)
-*目前团队正在评估中，预计采用主流前后端分离架构：*
-- **前端**：[待确认，如 Vue.js / 微信小程序]
-- **后端**：[待确认，如 Spring Boot / Node.js]
-- **数据库**：[待确认，如 MySQL]
+| # | 交付物 | 位置 | 状态 |
+|---|---|---|---|
+| 1 | 调研材料 | [docs/requirements](docs/requirements)（访谈、问卷、调研报告） | ✅ |
+| 2 | 用户故事 Issue | [26 条故事 Issue（story 标签）](https://github.com/Stonerxx/SECourseDesign2026/issues?q=label%3Astory) + [用户故事清单](docs/requirements/用户故事清单.md) | ✅ |
+| 3 | SRS v1.0 Release | [SRS v1.1 Release（指导教师评审通过）](https://github.com/Stonerxx/SECourseDesign2026/releases) + [需求规格说明书](docs/requirements/需求规格说明书（SRS）.md) | ✅ |
+| 4 | 分析模型源文件 | [models](models)（Mermaid .mmd 源 + 渲染 PNG） | ✅ |
+| 5 | 设计文档与 ADR | [docs/design](docs/design)（概要/详细设计、数据库、接口）+ [docs/adr](docs/adr)（ADR-0001—0011） | ✅ |
+| 6 | 部署图 | [docs/design/部署图.md](docs/design/部署图.md)（服务器/客户端/网络拓扑） | ✅ |
+| 7 | 测试计划与 CI 记录 | [docs/test/测试计划.md](docs/test/测试计划.md) + [.github/workflows/ci.yml](.github/workflows/ci.yml) + [Actions 记录](https://github.com/Stonerxx/SECourseDesign2026/actions) | ✅ |
+| 8 | AI 使用报告 | [docs/AI使用报告-需求分析与建模阶段.md](docs/AI使用报告-需求分析与建模阶段.md) | ✅ |
 
-## 📅 开发计划 (Increments)
-项目将采用迭代增量模型进行开发，初步规划三个交付增量：
-- **增量 1**：基础账号体系、包裹入库与库位管理、取件码生成与通知推送。
-- **增量 2**：出库核销流程（含防并发机制）、代取授权闭环。
-- **增量 3**：异常件申诉流转、站长看板与报表统计、员工排班。
+- **首个可运行版本 Tag**：[v0.1.0](https://github.com/Stonerxx/SECourseDesign2026/tags)
+- **Milestones**：[M2 迭代一 / M3 迭代二 / M4 迭代三](https://github.com/Stonerxx/SECourseDesign2026/milestones)（验收标准见 [迭代计划](docs/process/迭代计划.md)）
+- **缺陷跟踪**：`bug` 标签 Issue，修复 PR 合并前 CI 必须转绿（约定见 [测试计划](docs/test/测试计划.md) 5 节）
 
----
+## 📂 项目文档索引
+
+- [x] [`docs/requirements`](docs/requirements)：需求调研报告、访谈与问卷、[用户故事清单 v1.0](docs/requirements/用户故事清单.md)、[SRS v1.1](docs/requirements/需求规格说明书（SRS）.md)、[需求追踪矩阵 v1.3](docs/requirements/需求追踪矩阵.md)
+- [x] [`docs/design`](docs/design)：[用例图](docs/design/用例图.md)、[分析模型 v1.0](docs/design/分析模型.md)、[概要设计 v0.1](docs/design/概要设计.md)、[数据库设计 v0.1](docs/design/数据库设计.md)、**[详细设计 v1.0](docs/design/详细设计.md)**、**[部署图 v1.0](docs/design/部署图.md)**
+- [x] [`docs/adr`](docs/adr)：架构决策记录（ADR-0001—0011，选定方案/理由/放弃备选）
+- [x] [`docs/api`](docs/api)：[接口文档 v0.1](docs/api/接口文档.md)、[OpenAPI 契约](docs/api/openapi.yaml)
+- [x] [`docs/process`](docs/process)：[需求变更管理流程](docs/process/需求变更管理流程.md)、**[迭代计划 v1.0](docs/process/迭代计划.md)**、**[设计评审记录](docs/process/设计评审记录.md)**
+- [x] [`docs/test`](docs/test)：**[测试计划 v1.0](docs/test/测试计划.md)**（每里程碑测试矩阵 + 故事↔测试对照）
+- [x] [`server`](server)：后端（FastAPI/SQLAlchemy，模块化单体 M1—M7）+ 前端 SPA + 59 条自动化测试 + CI 工作流
+- [x] [`models`](models)：模型源文件（Mermaid .mmd，class/sequence/state/use-case/design 分目录）
+
 ## 🔁 需求变更通道
 **改需求 = 开 Issue + 提 PR，不走口头。**
 - 任何对 SRS、用例图、追踪矩阵的修改，先按 [`需求变更请求` 模板](.github/ISSUE_TEMPLATE/需求变更请求.md)（`变更` 标签）开 Issue，经评审后以 PR 落库，并同步写入 SRS《修订记录》与附录 B。
 - 完整流程见 [`docs/process/需求变更管理流程.md`](docs/process/需求变更管理流程.md)。
 
 ---
-## 📂 项目文档索引
-- [x] [`docs/requirements`](docs/requirements)：需求调研报告、访谈与问卷、用户故事清单、[需求规格说明书（SRS）v1.1](docs/requirements/需求规格说明书（SRS）.md)、[需求追踪矩阵 v1.3](docs/requirements/需求追踪矩阵.md)
-- [x] [`docs/design`](docs/design)：[用例图与用例清单 v1.0](docs/design/用例图.md)、[分析模型 v1.0（定稿）](docs/design/分析模型.md)、[概要设计 v0.1（草稿）](docs/design/概要设计.md)、[数据库设计 v0.1（草稿）](docs/design/数据库设计.md)
-- [x] [`models`](models)：模型源文件（Mermaid .mmd，按 class/sequence/state/use-case/design 分目录；已用 mermaid-cli 12.2.0 渲染，PNG 见 `docs/design/diagrams/`）
-- [x] [`docs/process`](docs/process)：[需求变更管理流程 v1.0](docs/process/需求变更管理流程.md)
-- [x] [`docs/api`](docs/api)：[接口文档 v0.1（草稿）](docs/api/接口文档.md)、[OpenAPI 契约](docs/api/openapi.yaml)
-
----
-*声明：本项目为软件工程课程设计项目，目前处于需求调研初期，相关设计会随调研结果动态调整。*
+*声明：本项目为软件工程课程设计项目（2026—2027 学年）。*
