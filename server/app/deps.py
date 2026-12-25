@@ -37,6 +37,8 @@ def _resolve_user(request: Request, db: Session, cred: HTTPAuthorizationCredenti
     user = db.execute(select(models.SysUser).where(models.SysUser.user_id == payload["sub"])).scalar_one_or_none()
     if user is None or user.status != "ACTIVE":      # 停用即时失效（ADR-0004）
         raise HTTPException(status_code=401, detail="ACCOUNT_DISABLED")
+    if payload.get("tv") != user.token_version:      # 注销/重置口令后旧令牌失效
+        raise HTTPException(status_code=401, detail="TOKEN_INVALID")
     return user
 
 

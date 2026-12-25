@@ -45,6 +45,7 @@ class SysUser(Base):
     failed_login_count: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    token_version: Mapped[int] = mapped_column(Integer, default=0)   # 注销/重置口令时 +1，旧令牌立即失效
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -155,12 +156,8 @@ class OutboundRecord(Base):
     credential_type: Mapped[str] = mapped_column(String(16))   # PERSONAL/AUTHORIZATION
     credential_id: Mapped[str] = mapped_column(String(64))     # 凭证标识（不存明文动态码）
     operator_id: Mapped[str] = mapped_column(String(32), ForeignKey("sys_user.user_id"))
-    device_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     occurred_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     idempotency_key: Mapped[str] = mapped_column(String(128), unique=True)
-    source: Mapped[str] = mapped_column(String(16), default="ONLINE")  # ONLINE/OFFLINE
-    client_record_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    synced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -297,7 +294,6 @@ class AuditLog(Base):
     object_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     result: Mapped[str] = mapped_column(String(16), default="SUCCESS")  # SUCCESS/FAILURE
     ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    device: Mapped[str | None] = mapped_column(String(64), nullable=True)
     occurred_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     detail: Mapped[str | None] = mapped_column(String(255), nullable=True)
     trace_id: Mapped[str | None] = mapped_column(String(64), nullable=True)

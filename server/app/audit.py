@@ -13,13 +13,13 @@ class BizError(Exception):
 
 
 def audit(session, actor_id, actor_role, action, result="SUCCESS",
-          object_type=None, object_id=None, detail=None, ip=None, device=None, trace_id=None):
+          object_type=None, object_id=None, detail=None, ip=None, trace_id=None):
     """写审计（只追加）。审计写入失败不回滚业务（ADR-0007），由调用方决定是否告警。"""
     try:
         session.add(models.AuditLog(
             actor_id=actor_id, actor_role=actor_role, action=action,
             object_type=object_type, object_id=object_id, result=result,
-            ip=ip, device=device, detail=detail, trace_id=trace_id,
+            ip=ip, detail=detail, trace_id=trace_id,
         ))
         session.commit()
     except Exception:

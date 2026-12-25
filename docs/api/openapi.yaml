@@ -5,7 +5,7 @@ info:
   description: '### 概要设计 v0.1 配套接口契约
 
 
-    技术中立：仅约定 REST/JSON、资源、认证、错误、幂等与离线补传；不绑定语言、框架、数据库或消息中间件。
+    仅约定 REST/JSON、资源、认证、错误与幂等；不绑定语言、框架、数据库或消息中间件。前端为单一 Web 形态（响应式），无自助机/小程序终端（变更记录见 docs/process/设计评审记录.md）。
 
 
     - 基础路径：/api/v1
@@ -14,7 +14,9 @@ info:
 
     - 成功/失败统一响应体：success/code/message/data/traceId
 
-    - 核销与离线批量补传需 Idempotency-Key
+    - 核销需 Idempotency-Key（Header）
+
+    - 标记 x-status: planned 的操作为迭代二/三规划范围，本迭代未交付
 
     - 详细说明见 docs/api/接口文档.md'
 servers:
@@ -22,7 +24,7 @@ servers:
   description: 当前部署（HTTPS/JSON）
 tags:
 - name: Auth
-  description: 登录、会话与设备令牌
+  description: 登录与会话
 - name: Users
   description: 账号与角色
 - name: Locations
@@ -34,7 +36,7 @@ tags:
 - name: Notifications
   description: 通知与模板
 - name: Outbound
-  description: 核销与离线补传
+  description: 出库核销
 - name: Authorizations
   description: 代取授权
 - name: Appeals
@@ -155,43 +157,6 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalError'
-  /auth/device-token:
-    post:
-      tags:
-      - Auth
-      summary: 自助机设备换取令牌
-      operationId: deviceToken
-      parameters: []
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LoginResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/Unprocessable'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/DeviceTokenRequest'
   /users:
     get:
       tags:
@@ -394,6 +359,7 @@ paths:
           $ref: '#/components/responses/InternalError'
   /locations:
     get:
+      x-status: planned
       tags:
       - Locations
       summary: 库位列表
@@ -439,16 +405,14 @@ paths:
       summary: 推荐库位
       operationId: recommendLocations
       parameters:
-      - name: parcelId
+      - name: sizeType
         in: query
         required: true
         schema:
           type: string
-      - name: sizeType
-        in: query
-        required: false
-        schema:
-          type: string
+          enum:
+          - SMALL
+          - LARGE
       responses:
         '200':
           description: 成功
@@ -829,10 +793,10 @@ paths:
     get:
       tags:
       - Queries
-      summary: 按取件码/快递码换查
+      summary: 按运单号查询本人包裹
       operationId: lookupParcel
       parameters:
-      - name: code
+      - name: waybillNo
         in: query
         required: true
         schema:
@@ -1010,6 +974,7 @@ paths:
           $ref: '#/components/responses/InternalError'
   /notification-templates:
     get:
+      x-status: planned
       tags:
       - Notifications
       summary: 通知模板列表
@@ -1049,6 +1014,7 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
     post:
+      x-status: planned
       tags:
       - Notifications
       summary: 新增通知模板
@@ -1085,6 +1051,7 @@ paths:
               $ref: '#/components/schemas/NotificationTemplateRequest'
   /notification-templates/{templateId}:
     put:
+      x-status: planned
       tags:
       - Notifications
       summary: 修改通知模板
@@ -1161,78 +1128,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CheckoutRequest'
-  /kiosk/snapshot:
-    get:
-      tags:
-      - Outbound
-      summary: 自助机获取快照
-      operationId: kioskSnapshot
-      parameters:
-      - name: deviceId
-        in: query
-        required: true
-        schema:
-          type: string
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/KioskSnapshotResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/Unprocessable'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /kiosk/offline-batches:
-    post:
-      tags:
-      - Outbound
-      summary: 离线批量补传
-      operationId: uploadOfflineBatch
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OfflineBatchResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/Unprocessable'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/OfflineBatchRequest'
   /parcels/{parcelId}/authorizations:
     post:
       tags:
@@ -2031,6 +1926,7 @@ paths:
               $ref: '#/components/schemas/ShiftRequest'
   /shifts/{shiftId}:
     put:
+      x-status: planned
       tags:
       - Shifts
       summary: 修改排班
@@ -2107,6 +2003,7 @@ paths:
           $ref: '#/components/responses/InternalError'
   /shifts/export:
     get:
+      x-status: planned
       tags:
       - Shifts
       summary: 导出排班
@@ -2285,6 +2182,7 @@ paths:
           $ref: '#/components/responses/InternalError'
   /files:
     post:
+      x-status: planned
       tags:
       - Files
       summary: 上传证据附件
@@ -2327,6 +2225,7 @@ paths:
               - file
   /callbacks/notification-delivery:
     post:
+      x-status: planned
       tags:
       - Callbacks
       summary: 通知送达回执
@@ -2508,27 +2407,14 @@ components:
     AuthSession:
       type: object
       properties:
-        accessToken:
+        token:
           type: string
-        expiresIn:
-          type: integer
-          description: 相对秒数
+          description: Bearer 令牌（固定 30 分钟有效期，注销/停用即时失效）
         user:
           $ref: '#/components/schemas/User'
-        roles:
-          type: array
-          items:
-            type: string
-        permissions:
-          type: array
-          items:
-            type: string
       required:
-      - accessToken
-      - expiresIn
+      - token
       - user
-      - roles
-      - permissions
     User:
       type: object
       properties:
@@ -2564,7 +2450,7 @@ components:
           - student
           - proxy
           - staff
-          - master
+          - manager
         roleName:
           type: string
         permissions:
@@ -2594,8 +2480,8 @@ components:
           type: string
           enum:
           - SHELF
-          - LARGE_ITEM
-          - OVERDUE_AREA
+          - BULKY
+          - HOLD
         capacity:
           type: integer
         occupancy:
@@ -3057,81 +2943,6 @@ components:
       required:
       - parcelId
       - items
-    KioskSnapshot:
-      type: object
-      properties:
-        deviceId:
-          type: string
-        generatedAt:
-          type: string
-          format: date-time
-        validUntil:
-          type: string
-          format: date-time
-        snapshotVersion:
-          type: string
-        items:
-          type: array
-          items:
-            type: object
-          description: 设备离线核销所需的最小包裹/授权快照；具体结构在详细设计中确定
-      required:
-      - deviceId
-      - generatedAt
-      - validUntil
-      - snapshotVersion
-    OfflineBatchRecord:
-      type: object
-      properties:
-        clientRecordId:
-          type: string
-        idempotencyKey:
-          type: string
-        parcelId:
-          type: string
-        credentialType:
-          type: string
-          enum:
-          - PERSONAL
-          - AUTHORIZATION
-        credential:
-          type: string
-        occurredAt:
-          type: string
-          format: date-time
-      required:
-      - clientRecordId
-      - idempotencyKey
-      - parcelId
-      - credentialType
-      - credential
-      - occurredAt
-    OfflineBatchResult:
-      type: object
-      properties:
-        batchId:
-          type: string
-        results:
-          type: array
-          items:
-            type: object
-            properties:
-              clientRecordId:
-                type: string
-              success:
-                type: boolean
-              code:
-                type: string
-              message:
-                type: string
-            required:
-            - clientRecordId
-            - success
-            - code
-            - message
-      required:
-      - batchId
-      - results
     OverdueBatchResult:
       type: object
       properties:
@@ -3305,17 +3116,6 @@ components:
       required:
       - credentialType
       - account
-    DeviceTokenRequest:
-      type: object
-      properties:
-        deviceId:
-          type: string
-        deviceCredential:
-          type: string
-          format: password
-      required:
-      - deviceId
-      - deviceCredential
     UserCreateRequest:
       type: object
       properties:
@@ -3586,18 +3386,6 @@ components:
       - event
       - status
       - occurredAt
-    OfflineBatchRequest:
-      type: object
-      properties:
-        deviceId:
-          type: string
-        records:
-          type: array
-          items:
-            $ref: '#/components/schemas/OfflineBatchRecord'
-      required:
-      - deviceId
-      - records
     LoginResponse:
       type: object
       properties:
@@ -3990,48 +3778,6 @@ components:
           example: success
         data:
           $ref: '#/components/schemas/PickupInfo'
-        traceId:
-          type: string
-      required:
-      - success
-      - code
-      - message
-      - traceId
-    OfflineBatchResponse:
-      type: object
-      properties:
-        success:
-          type: boolean
-          example: true
-        code:
-          type: string
-          example: OK
-        message:
-          type: string
-          example: success
-        data:
-          $ref: '#/components/schemas/OfflineBatchResult'
-        traceId:
-          type: string
-      required:
-      - success
-      - code
-      - message
-      - traceId
-    KioskSnapshotResponse:
-      type: object
-      properties:
-        success:
-          type: boolean
-          example: true
-        code:
-          type: string
-          example: OK
-        message:
-          type: string
-          example: success
-        data:
-          $ref: '#/components/schemas/KioskSnapshot'
         traceId:
           type: string
       required:

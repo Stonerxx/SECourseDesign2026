@@ -34,6 +34,18 @@ def test_cannot_authorize_others_parcel(client, staff, stu1, stu2):
     assert r.status_code == 403
 
 
+def test_authorization_detail_cross_user_forbidden(client, staff, stu1, stu2):
+    d = _shelved(client, staff, "SF20261225074")
+    a = client.post(f"/api/v1/parcels/{d['parcelId']}/authorizations",
+                    json={"proxyId": None, "validHours": 24}, headers=h(stu1)).json()["data"]
+    # 非授权人/非代取人/非员工不可查看授权详情
+    r = client.get(f"/api/v1/authorizations/{a['authorizationId']}", headers=h(stu2))
+    assert r.status_code == 403
+    assert r.json()["code"] == "OWNERSHIP_MISMATCH"
+    assert client.get(f"/api/v1/authorizations/{a['authorizationId']}", headers=h(stu1)).status_code == 200
+    assert client.get(f"/api/v1/authorizations/{a['authorizationId']}", headers=h(staff)).status_code == 200
+
+
 def test_expired_authorization_rejected(client, staff, stu1, stu2, db):
     from datetime import datetime, timedelta
     from sqlalchemy import select

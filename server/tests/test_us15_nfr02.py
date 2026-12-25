@@ -38,9 +38,13 @@ def test_phone_masked_and_encrypted_at_rest(client, staff, db):
     assert u.phone_enc != "13700003333"
 
 
-def test_non_owner_cannot_view_full_pickup_code(client, staff, stu1, stu2):
+def test_non_owner_cannot_view_parcel_detail(client, staff, stu1, stu2):
     p = intake(client, staff, "SF20261225092", "13700003333")
-    d = shelve(client, staff, p["parcelId"])
+    shelve(client, staff, p["parcelId"])
+    # 学生只能查看本人包裹（SRS 5.3）：非本人直接拒绝
     r = client.get(f"/api/v1/parcels/{p['parcelId']}", headers=h(stu2))
-    assert r.status_code == 200
-    assert r.json()["data"]["pickupCode"] != d["pickupCode"]   # 非本人视角脱敏
+    assert r.status_code == 403
+    assert r.json()["code"] == "OWNERSHIP_MISMATCH"
+    # 本人与员工可正常查看
+    assert client.get(f"/api/v1/parcels/{p['parcelId']}", headers=h(stu1)).status_code == 200
+    assert client.get(f"/api/v1/parcels/{p['parcelId']}", headers=h(staff)).status_code == 200

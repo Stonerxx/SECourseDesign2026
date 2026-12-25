@@ -31,6 +31,11 @@ jobs:
         run: |
           python -c "from app.main import create_app; create_app(); print('build ok')"
 
+      - name: 契约一致性检查（app.openapi() vs docs/api/openapi.yaml）
+        working-directory: server
+        run: |
+          python scripts/contract_check.py
+
       - name: 运行测试（pytest）
         working-directory: server
         run: |

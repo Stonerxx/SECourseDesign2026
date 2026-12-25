@@ -29,7 +29,7 @@ def main():
         ]
         for waybill, company, phone, size in demos:
             try:
-                p = m2.register(db, staff, waybill, company, phone, size)
+                p = m2.register(db, staff, waybill, company, phone, size, None)
                 rec = m2.recommend_locations(db, size)
                 if rec:
                     m2.shelve(db, staff, p["parcelId"], rec[0]["locationId"])

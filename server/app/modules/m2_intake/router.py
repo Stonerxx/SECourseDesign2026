@@ -11,7 +11,7 @@ router = APIRouter(tags=["Parcels"])
 
 
 @router.get("/locations/recommendations")
-def recommend(size_type: str = Query(..., pattern="^(SMALL|LARGE)$"),
+def recommend(size_type: str = Query(..., alias="sizeType", pattern="^(SMALL|LARGE)$"),
               _=Depends(require_role(ROLE_STAFF, ROLE_MANAGER)), db: Session = Depends(get_db)):
     return ok(service.recommend_locations(db, size_type))
 
@@ -55,6 +55,6 @@ def move(parcel_id: str, body: schemas.MoveRequest,
     return ok(service.move(db, _, parcel_id, body.location_id, body.reason), "移位成功")
 
 
-@router.get("/parcels/{parcel_id}/pickup-code/reprint")
+@router.post("/parcels/{parcel_id}/pickup-code/reprint")
 def reprint(parcel_id: str, _=Depends(require_role(ROLE_STAFF, ROLE_MANAGER)), db: Session = Depends(get_db)):
     return ok(service.reprint_code(db, _, parcel_id))

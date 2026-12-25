@@ -52,9 +52,12 @@ def test_dashboard_metrics_refresh(client, staff, stu1, manager):
     assert d["snapshotAt"] and d["overdueRate"] is not None
 
 
-def test_shift_create_and_publish(client, manager):
+def test_shift_create_and_publish(client, manager, db):
+    from sqlalchemy import select
+    from app import models
+    staff_user = db.execute(select(models.SysUser).where(models.SysUser.account == "staff01")).scalar_one()
     r = client.post("/api/v1/shifts", json={"workDate": "2026-12-26", "timeSlot": "早班 8:00-12:00",
-                                            "staffId": "", "post": "入库"}, headers=h(manager))
+                                            "staffId": staff_user.user_id, "post": "入库"}, headers=h(manager))
     assert r.status_code == 201
     s = r.json()["data"]
     assert s["publishStatus"] == "DRAFT"
@@ -62,6 +65,10 @@ def test_shift_create_and_publish(client, manager):
     assert r2.json()["data"]["publishStatus"] == "PUBLISHED"
     lst = client.get("/api/v1/shifts", headers=h(manager)).json()["data"]["items"]
     assert len(lst) == 1
+    # 空员工 ID 必须拒绝（Pydantic 校验 422 或业务校验 400）
+    r3 = client.post("/api/v1/shifts", json={"workDate": "2026-12-27", "timeSlot": "晚班",
+                                             "staffId": "", "post": "入库"}, headers=h(manager))
+    assert r3.status_code in (400, 422)
 
 
 def test_staff_stats_counts_operations(client, staff, manager):

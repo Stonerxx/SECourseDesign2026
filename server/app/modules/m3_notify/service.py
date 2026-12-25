@@ -5,7 +5,7 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ... import models
+from ... import models, security
 from ...audit import BizError, audit
 from ...config import DEFAULT_CONFIGS
 from ...deps import get_roles
@@ -110,11 +110,15 @@ def lookup(db: Session, user: models.SysUser, waybill_no: str) -> dict:
 
 def timeline(db: Session, parcel: models.Parcel, viewer: models.SysUser) -> dict:
     """包裹全流程时间线（US-18）：合并入库/上架/移位/出库/通知/申诉六类记录。"""
+    roles = get_roles(db, viewer.user_id)
+    if not ({"staff", "manager"} & set(roles)) and parcel.recipient_id != viewer.user_id:
+        raise BizError("OWNERSHIP_MISMATCH", "仅收件人本人或驿站工作人员可查看包裹时间线", 403)
     items = [{"type": "INBOUND", "title": "包裹入库", "occurredAt": to_iso(parcel.inbound_at),
               "operatorName": "系统", "detail": f"运单 {parcel.waybill_no}"}]
     if parcel.shelved_at:
         items.append({"type": "SHELVE", "title": "上架", "occurredAt": to_iso(parcel.shelved_at),
-                      "operatorName": None, "detail": f"取件码 {parcel.pickup_code or '-'}"})
+                      "operatorName": None,
+                      "detail": f"取件码 {security.mask_pickup_code(parcel.pickup_code) if parcel.pickup_code else '-'}"})
     for c in db.execute(select(models.LocationChange).where(models.LocationChange.parcel_id == parcel.parcel_id)
                         .order_by(models.LocationChange.changed_at)).scalars().all():
         frm = db.get(models.Location, c.from_location_id) if c.from_location_id else None
@@ -128,7 +132,7 @@ def timeline(db: Session, parcel: models.Parcel, viewer: models.SysUser) -> dict
         op = db.get(models.SysUser, o.operator_id)
         items.append({"type": "OUTBOUND", "title": "出库核销", "occurredAt": to_iso(o.occurred_at),
                       "operatorName": op.display_name if op else None,
-                      "detail": f"凭证类型 {o.credential_type}，来源 {o.source}"})
+                      "detail": f"凭证类型 {o.credential_type}"})
     for n in db.execute(select(models.Notification).where(models.Notification.parcel_id == parcel.parcel_id)).scalars().all():
         items.append({"type": "NOTIFY", "title": f"通知（{n.template_code}）", "occurredAt": to_iso(n.created_at),
                       "operatorName": "系统", "detail": n.status})

@@ -123,7 +123,7 @@ def intake(client, staff_token, waybill, phone, size="SMALL", company="顺丰"):
 
 def shelve(client, staff_token, parcel_id, location_id=None):
     if location_id is None:
-        r = client.get("/api/v1/locations/recommendations?size_type=SMALL", headers=h(staff_token))
+        r = client.get("/api/v1/locations/recommendations?sizeType=SMALL", headers=h(staff_token))
         location_id = r.json()["data"][0]["locationId"]
     r = client.post(f"/api/v1/parcels/{parcel_id}/shelve", json={"locationId": location_id}, headers=h(staff_token))
     assert r.status_code == 200, r.text
@@ -133,7 +133,6 @@ def shelve(client, staff_token, parcel_id, location_id=None):
 def checkout(client, token, parcel_id, credential, credential_type="PERSONAL", key=None):
     import uuid
     r = client.post("/api/v1/outbound/checkout",
-                    params={"Idempotency-Key": key or uuid.uuid4().hex},
                     json={"parcelId": parcel_id, "credentialType": credential_type, "credential": credential},
-                    headers=h(token))
+                    headers={**h(token), "Idempotency-Key": key or uuid.uuid4().hex})
     return r

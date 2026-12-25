@@ -10,7 +10,6 @@ JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_MINUTES = 30
 LOCK_THRESHOLD = 5          # 连续失败锁定次数（NFR-SEC-03）
 LOCK_MINUTES = 15
-KIOSK_DEVICE_KEY = os.environ.get("CPSMS_KIOSK_DEVICE_KEY", "demo-kiosk-key")
 WORKER_ENABLED = os.environ.get("CPSMS_WORKER_ENABLED", "1") == "1"
 BCRYPT_ROUNDS = int(os.environ.get("CPSMS_BCRYPT_ROUNDS", "12"))  # 测试环境调低加速
 

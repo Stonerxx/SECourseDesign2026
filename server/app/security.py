@@ -27,10 +27,11 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 # ---------------------------------------------------------------- JWT
 
-def create_token(user_id: str, roles: list[str]) -> str:
+def create_token(user_id: str, roles: list[str], token_version: int = 0) -> str:
     payload = {
         "sub": user_id,
         "roles": roles,
+        "tv": token_version,
         "exp": datetime.utcnow() + timedelta(minutes=config.JWT_EXPIRE_MINUTES),
     }
     return jwt.encode(payload, config.JWT_SECRET, algorithm=config.JWT_ALGORITHM)

@@ -202,6 +202,14 @@ def staff_stats(db: Session) -> dict:
 
 def create_shift(db: Session, manager: models.SysUser, work_date: str, time_slot: str,
                  staff_id: str, post: str) -> dict:
+    if not staff_id:
+        raise BizError("STAFF_REQUIRED", "排班必须指定员工", 400)
+    staff = db.execute(select(models.SysUser).join(models.SysUserRole, models.SysUserRole.user_id == models.SysUser.user_id)
+                       .join(models.SysRole, models.SysRole.role_id == models.SysUserRole.role_id)
+                       .where(models.SysUser.user_id == staff_id,
+                              models.SysRole.role_code.in_(["staff", "manager"]))).scalar_one_or_none()
+    if staff is None:
+        raise BizError("STAFF_NOT_FOUND", "员工不存在", 404)
     s = models.ShiftSchedule(work_date=date.fromisoformat(work_date), time_slot=time_slot,
                              staff_id=staff_id, post=post, publish_status="DRAFT",
                              created_by=manager.user_id)

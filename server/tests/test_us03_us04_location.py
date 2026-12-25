@@ -4,7 +4,7 @@ from tests.conftest import h, intake, shelve
 
 def test_large_parcel_shows_bulky_hint(client, staff, stu1):
     p = intake(client, staff, "YT20261225030", "13700003333", size="LARGE")
-    rec = client.get("/api/v1/locations/recommendations?size_type=LARGE", headers=h(staff))
+    rec = client.get("/api/v1/locations/recommendations?sizeType=LARGE", headers=h(staff))
     shelve(client, staff, p["parcelId"], rec.json()["data"][0]["locationId"])
     r = client.get("/api/v1/my/parcels", headers=h(stu1))
     mine = r.json()["data"]["items"][0]

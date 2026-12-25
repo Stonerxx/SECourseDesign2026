@@ -64,17 +64,6 @@ class AuthorizationCreateRequest(CamelModel):
     valid_hours: int = Field(ge=1, le=168, default=24)
 
 
-class OfflineBatchRecord(CamelModel):
-    parcel_id: str
-    client_record_id: str
-    occurred_at: str | None = None
-
-
-class OfflineBatchRequest(CamelModel):
-    device_id: str
-    records: list[OfflineBatchRecord]
-
-
 # M5 异常与申诉
 class AppealCreateRequest(CamelModel):
     parcel_id: str
@@ -119,7 +108,7 @@ class ReturnRequest(CamelModel):
 class ShiftRequest(CamelModel):
     work_date: str
     time_slot: str
-    staff_id: str
+    staff_id: str = Field(min_length=1)
     post: str
 
 

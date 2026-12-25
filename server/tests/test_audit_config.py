@@ -6,9 +6,9 @@ def test_audit_records_key_operations(client, staff, stu1, manager):
     p = intake(client, staff, "SF20261225140", "13700003333")
     d = shelve(client, staff, p["parcelId"])
     import uuid
-    client.post("/api/v1/outbound/checkout", params={"Idempotency-Key": uuid.uuid4().hex},
+    client.post("/api/v1/outbound/checkout",
                 json={"parcelId": p["parcelId"], "credentialType": "PERSONAL", "credential": d["pickupCode"]},
-                headers=h(stu1))
+                headers={**h(stu1), "Idempotency-Key": uuid.uuid4().hex})
     r = client.get("/api/v1/audit-logs?size=100", headers=h(manager))
     actions = {a["action"] for a in r.json()["data"]["items"]}
     assert {"登录", "入库", "上架", "核销"} <= actions

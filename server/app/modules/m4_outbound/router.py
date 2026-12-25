@@ -1,11 +1,11 @@
 """M4 出库与代取 —— HTTP 层（契约：OpenAPI 3.4 节）。"""
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from ... import config, schemas
+from ... import schemas
 from ...deps import ROLE_MANAGER, ROLE_STAFF, get_current_user, get_db, require_role
-from ...web import get_trace_id, ok
+from ...web import ok
 from . import service
 
 router = APIRouter(tags=["Outbound"])
@@ -13,7 +13,7 @@ router = APIRouter(tags=["Outbound"])
 
 @router.post("/outbound/checkout")
 def checkout(body: schemas.CheckoutRequest,
-             idempotency_key: str = Query(..., alias="Idempotency-Key"),
+             idempotency_key: str = Header(..., alias="Idempotency-Key"),
              user=Depends(get_current_user), db: Session = Depends(get_db)):
     data, replayed = service.checkout(db, user, body.parcel_id, body.credential_type,
                                       body.credential, idempotency_key, body.device_id)
@@ -49,13 +49,3 @@ def revoke(authorization_id: str, user=Depends(require_role("student", ROLE_STAF
 def pickup_info(authorization_id: str, user=Depends(require_role("student", ROLE_STAFF, ROLE_MANAGER)),
                 db: Session = Depends(get_db)):
     return ok(service.pickup_info(db, authorization_id, user))
-
-
-@router.post("/kiosk/offline-batches")
-def offline_sync(body: schemas.OfflineBatchRequest,
-                 x_device_key: str = Header(..., alias="X-Device-Key"),
-                 _=Depends(require_role(ROLE_STAFF, ROLE_MANAGER)), db: Session = Depends(get_db)):
-    if x_device_key != config.KIOSK_DEVICE_KEY:
-        from ...audit import BizError
-        raise BizError("DEVICE_UNAUTHORIZED", "设备凭据无效", 403)
-    return ok(service.offline_sync(db, body.device_id, body.records))

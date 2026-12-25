@@ -175,6 +175,8 @@ def get_parcel(db: Session, parcel_id: str, viewer: models.SysUser) -> dict:
     p = _get_parcel(db, parcel_id)
     roles = get_roles(db, viewer.user_id)
     is_staff = bool({"staff", "manager"} & set(roles))
+    if not is_staff and p.recipient_id != viewer.user_id:
+        raise BizError("OWNERSHIP_MISMATCH", "仅收件人本人或驿站工作人员可查看包裹详情", 403)
     loc = db.get(models.Location, p.current_location_id) if p.current_location_id else None
     return parcel_to_dict(p, loc, viewer_id=viewer.user_id, show_full_code=is_staff or p.recipient_id == viewer.user_id)
 

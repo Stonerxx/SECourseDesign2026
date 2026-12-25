@@ -189,7 +189,6 @@ def audit_to_dict(a: models.AuditLog) -> dict:
         "objectId": a.object_id,
         "result": a.result,
         "ip": a.ip,
-        "device": a.device,
         "occurredAt": to_iso(a.occurred_at),
         "detail": a.detail,
         "traceId": a.trace_id,

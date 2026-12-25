@@ -21,8 +21,10 @@ def login(body: schemas.LoginRequest, request: Request, db: Session = Depends(ge
 @router.post("/logout")
 def logout(user=Depends(get_current_user), db: Session = Depends(get_db)):
     from ...audit import audit
+    user.token_version += 1           # 令牌版本 +1：已签发令牌立即失效
+    db.commit()
     audit(db, user.user_id, ",".join(get_roles(db, user.user_id)), "注销", "SUCCESS")
-    return ok(None, "已注销（客户端丢弃令牌）")
+    return ok(None, "已注销（令牌已失效）")
 
 
 @router.get("/me")
@@ -50,7 +52,7 @@ def set_roles(user_id: str, body: schemas.UserRolesRequest, _=Depends(require_ro
     return ok(service.set_roles(db, _, user_id, body.roles))
 
 
-@users_router.put("/users/{user_id}/status")
+@users_router.patch("/users/{user_id}/status")
 def set_status(user_id: str, body: schemas.UserStatusRequest, _=Depends(require_role(ROLE_MANAGER)),
                db: Session = Depends(get_db)):
     return ok(service.set_status(db, _, user_id, body.status))

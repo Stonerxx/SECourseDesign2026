@@ -41,7 +41,7 @@ def login(db: Session, account: str, password: str, ip: str | None) -> dict:
     db.commit()
     roles = get_roles(db, user.user_id)
     audit(db, user.user_id, ",".join(roles), "登录", "SUCCESS", ip=ip)
-    return {"token": security.create_token(user.user_id, roles), "user": user_to_dict(user, roles)}
+    return {"token": security.create_token(user.user_id, roles, user.token_version), "user": user_to_dict(user, roles)}
 
 
 def create_user(db: Session, operator: models.SysUser, account: str, display_name: str,

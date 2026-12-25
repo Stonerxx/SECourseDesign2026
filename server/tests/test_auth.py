@@ -41,3 +41,10 @@ def test_role_isolation_student_cannot_register_parcel(client, stu1):
 
 def test_unauthorized_no_token(client):
     assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_logout_invalidates_token(client, stu1):
+    r = client.post("/api/v1/auth/logout", headers=h(stu1))
+    assert r.status_code == 200
+    r2 = client.get("/api/v1/auth/me", headers=h(stu1))
+    assert r2.status_code == 401     # 注销后旧令牌立即失效，不再可用

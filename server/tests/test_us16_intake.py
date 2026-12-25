@@ -21,9 +21,9 @@ def test_duplicate_waybill_rejected(client, staff):
 def test_waybill_reusable_after_picked_up(client, staff, stu1):
     p = intake(client, staff, "SF20261225001", "13700003333")
     d = shelve(client, staff, p["parcelId"])
-    r = client.post("/api/v1/outbound/checkout", params={"Idempotency-Key": "k-1"},
+    r = client.post("/api/v1/outbound/checkout",
                     json={"parcelId": p["parcelId"], "credentialType": "PERSONAL", "credential": d["pickupCode"]},
-                    headers=h(stu1))
+                    headers={**h(stu1), "Idempotency-Key": "k-1"})
     assert r.status_code == 200
     r2 = client.post("/api/v1/parcels", json={"waybillNo": "SF20261225001", "recipientPhone": "13600004444",
                                               "sizeType": "SMALL"}, headers=h(staff))
@@ -40,7 +40,7 @@ def test_shelve_binds_pickup_code_with_location(client, staff):
 
 def test_large_parcel_goes_to_bulky_zone(client, staff):
     p = intake(client, staff, "YT20261225001", "13700003333", size="LARGE")
-    rec = client.get("/api/v1/locations/recommendations?size_type=LARGE", headers=h(staff))
+    rec = client.get("/api/v1/locations/recommendations?sizeType=LARGE", headers=h(staff))
     locs = rec.json()["data"]
     assert locs and all(l["locationType"] == "BULKY" for l in locs)
     d = shelve(client, staff, p["parcelId"], locs[0]["locationId"])

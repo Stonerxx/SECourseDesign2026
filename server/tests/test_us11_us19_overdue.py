@@ -47,6 +47,7 @@ def test_return_registers_terminal_state(client, staff, stu1, db):
     assert "中通" in str(ret["params"])
     # 退回后不可核销（BR-18）
     import uuid
-    r2 = client.post("/api/v1/outbound/checkout", params={"Idempotency-Key": uuid.uuid4().hex},
-                     json={"parcelId": pid, "credentialType": "PERSONAL", "credential": code}, headers=h(stu1))
+    r2 = client.post("/api/v1/outbound/checkout",
+                     json={"parcelId": pid, "credentialType": "PERSONAL", "credential": code},
+                     headers={**h(stu1), "Idempotency-Key": uuid.uuid4().hex})
     assert r2.status_code == 409
