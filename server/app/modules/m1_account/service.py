@@ -8,7 +8,7 @@ from ... import models, security
 from ...audit import BizError, audit
 from ...deps import get_roles
 from ...serializers import role_to_dict, user_to_dict
-from ...config import DEFAULT_CONFIGS
+from ...config import DEFAULT_CONFIGS, LOCK_MINUTES, LOCK_THRESHOLD
 
 
 def _default_password(db: Session) -> str:
@@ -29,8 +29,8 @@ def login(db: Session, account: str, password: str, ip: str | None) -> dict:
         raise BizError("ACCOUNT_DISABLED", "账号已停用", 403)
     if not security.verify_password(password, user.password_hash):
         user.failed_login_count += 1
-        if user.failed_login_count >= 5:        # 连续 5 次失败锁定 15 分钟（NFR-SEC-03）
-            user.locked_until = now + timedelta(minutes=15)
+        if user.failed_login_count >= LOCK_THRESHOLD:        # 连续失败达到阈值后锁定
+            user.locked_until = now + timedelta(minutes=LOCK_MINUTES)
             user.failed_login_count = 0
         db.commit()
         audit(db, user.user_id, None, "登录", "FAILURE", detail="口令错误", ip=ip)

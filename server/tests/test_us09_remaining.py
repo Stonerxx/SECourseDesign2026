@@ -40,3 +40,19 @@ def test_same_idempotency_key_returns_first_result(client, staff, stu1, db):
     from app import models
     count = db.execute(select(func.count()).select_from(models.OutboundRecord)).scalar()
     assert count == 1
+
+
+def test_idempotency_key_bound_to_request(client, staff, stu1, db):
+    p1 = intake(client, staff, "SF20261225060", "13700003333")
+    d1 = shelve(client, staff, p1["parcelId"])
+    p2 = intake(client, staff, "SF20261225061", "13700003333")
+    d2 = shelve(client, staff, p2["parcelId"])
+    key = "idem-bound-0001"
+    r1 = checkout(client, stu1, d1["parcelId"], d1["pickupCode"], key=key)
+    assert r1.status_code == 200
+    r2 = checkout(client, stu1, d2["parcelId"], d2["pickupCode"], key=key)
+    assert r2.status_code == 409 and r2.json()["code"] == "IDEMPOTENCY_CONFLICT"
+    r3 = checkout(client, stu1, d1["parcelId"], "WRONG-CODE", key=key)
+    assert r3.status_code == 403 and r3.json()["code"] == "CREDENTIAL_MISMATCH"
+    r4 = checkout(client, stu1, d1["parcelId"], d1["pickupCode"], key=key)
+    assert r4.status_code == 200 and r4.headers.get("Idempotent-Replayed") == "true"

@@ -1,4 +1,6 @@
 """认证与角色依赖（ADR-0004：Bearer JWT + RBAC 四角色；停用即时失效）。"""
+from collections.abc import Iterator
+
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
@@ -14,8 +16,12 @@ ROLE_MANAGER = "manager"
 ROLE_PROXY = "proxy"
 
 
-def get_db(request: Request) -> Session:
-    return request.app.state.session_factory()
+def get_db(request: Request) -> Iterator[Session]:
+    db = request.app.state.session_factory()
+    try:
+        yield db
+    finally:
+        db.close()
 
 
 def get_roles(db: Session, user_id: str) -> list[str]:

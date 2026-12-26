@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ... import models, security
@@ -35,7 +36,20 @@ def checkout(db: Session, user: models.SysUser, parcel_id: str, credential_type:
         select(models.OutboundRecord).where(models.OutboundRecord.idempotency_key == idempotency_key)
     ).scalar_one_or_none()
     if existing is not None:
+        if (existing.operator_id != user.user_id or existing.parcel_id != parcel_id
+                or existing.credential_type != credential_type):
+            raise BizError("IDEMPOTENCY_CONFLICT", "该幂等键已用于其他请求", 409)
         p0 = db.get(models.Parcel, existing.parcel_id)
+        if credential_type == "PERSONAL":
+            if p0 is None or not p0.pickup_code or credential != p0.pickup_code:
+                raise BizError("CREDENTIAL_MISMATCH", "取件码与包裹不符", 403)
+        else:
+            auth = db.execute(
+                select(models.PickupAuthorization)
+                .where(models.PickupAuthorization.code_digest == security.digest_auth_code(credential))
+            ).scalar_one_or_none()
+            if auth is None or auth.authorization_id != existing.authorization_id:
+                raise BizError("CREDENTIAL_MISMATCH", "授权码与首次请求不一致", 403)
         data = {"outboundId": existing.outbound_id, "parcelId": existing.parcel_id,
                 "status": p0.status if p0 else "PICKED_UP",
                 "remainingCount": _remaining_count(db, p0.recipient_id) if p0 else 0,
@@ -106,7 +120,7 @@ def checkout(db: Session, user: models.SysUser, parcel_id: str, credential_type:
                  {"proxy": proxy.display_name if proxy else user.display_name, "time": to_iso(now)},
                  recipient_id=parcel.recipient_id)
         db.commit()
-    except Exception:
+    except IntegrityError:
         db.rollback()
         # 并发同幂等键唯一约束冲突：对方已提交成功，返回首次结果
         dup = db.execute(
@@ -118,6 +132,9 @@ def checkout(db: Session, user: models.SysUser, parcel_id: str, credential_type:
                     "message": "重复提交，返回首次结果"}
             return data, True
         raise BizError("CHECKOUT_CONFLICT", "核销冲突，请重试", 409)
+    except Exception:
+        db.rollback()
+        raise
 
     audit(db, user.user_id, ",".join(roles), "核销", "SUCCESS", object_type="parcel", object_id=parcel.parcel_id,
           detail=f"凭证类型 {credential_type}")
