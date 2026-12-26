@@ -4,7 +4,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from ... import schemas
-from ...deps import ROLE_MANAGER, ROLE_STAFF, get_current_user, get_db, require_role
+from ...deps import ROLE_MANAGER, ROLE_PROXY, ROLE_STAFF, get_current_user, get_db, require_role
 from ...web import ok
 from . import service
 
@@ -46,6 +46,7 @@ def revoke(authorization_id: str, user=Depends(require_role("student", ROLE_STAF
 
 
 @router.get("/authorizations/{authorization_id}/pickup-info")
-def pickup_info(authorization_id: str, user=Depends(require_role("student", ROLE_STAFF, ROLE_MANAGER)),
+def pickup_info(authorization_id: str,
+                user=Depends(require_role("student", ROLE_PROXY, ROLE_STAFF, ROLE_MANAGER)),
                 db: Session = Depends(get_db)):
     return ok(service.pickup_info(db, authorization_id, user))

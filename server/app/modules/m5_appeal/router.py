@@ -49,7 +49,7 @@ def close(ticket_id: str, body: schemas.AppealCloseRequest,
 @router.post("/appeals/{ticket_id}/reject")
 def reject(ticket_id: str, body: schemas.AppealRejectRequest,
            _=Depends(require_role(ROLE_STAFF, ROLE_MANAGER)), db: Session = Depends(get_db)):
-    return ok(service.reject(db, _, ticket_id, body.conclusion), "工单已驳回")
+    return ok(service.reject(db, _, ticket_id, body.reason), "工单已驳回")
 
 
 @router.post("/exceptions", status_code=201)

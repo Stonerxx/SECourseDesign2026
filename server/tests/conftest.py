@@ -80,6 +80,7 @@ def client(app, db):
         add_user(db, "stu20260002", "刘同学", "13600004444", "stu123", "student")
         add_user(db, "staff01", "王师傅", "13800001111", "staff123", "staff")
         add_user(db, "manager01", "李站长", "13900002222", "manager123", "manager")
+        add_user(db, "proxy01", "王代取", "13500005555", "proxy123", "proxy")
         yield c
 
 

@@ -1,5 +1,9 @@
 """业务错误与审计工具（ADR-0007：只追加、与业务事务解耦但补偿记录）。"""
+import logging
+
 from . import models
+
+logger = logging.getLogger(__name__)
 
 
 class BizError(Exception):
@@ -23,4 +27,5 @@ def audit(session, actor_id, actor_role, action, result="SUCCESS",
         ))
         session.commit()
     except Exception:
+        logger.exception("audit write failed for action=%s actor=%s", action, actor_id)
         session.rollback()

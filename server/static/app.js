@@ -64,10 +64,13 @@ function enterApp() {
   $("topbar").classList.remove("hidden");
   $("who").textContent = `${me.displayName}（${me.roles.join("/")}）`;
   const isStaff = me.roles.includes("staff") || me.roles.includes("manager");
-  $("view-student").classList.toggle("hidden", isStaff);
+  const isProxy = me.roles.includes("proxy");
+  $("view-student").classList.toggle("hidden", isStaff || isProxy);
   $("view-staff").classList.toggle("hidden", !isStaff);
+  $("view-proxy").classList.toggle("hidden", !isProxy);
   if (me.roles.includes("manager")) $("managerTabBtn").classList.remove("hidden");
   if (isStaff) refreshStaffTabs() + showStaffTab("intake");
+  else if (isProxy) refreshProxyTab();
   else refreshStudentTabs() + showStudentTab("myParcels");
 }
 
@@ -142,8 +145,47 @@ async function doAuthorize() {
     const box = $("authResult");
     box.classList.remove("hidden");
     box.innerHTML = `<h4>动态码（仅展示一次）</h4><p class="code" style="font-size:26px">${esc(r.data.code)}</p>
+      <p class="muted small">授权单号：<code>${esc(r.data.authorizationId)}</code>（转发给代取人）</p>
       <p class="muted small">有效期至 ${esc((r.data.validTo || "").replace("T", " ").slice(0, 16))}</p>`;
   } catch (e) { toast(e.message); }
+}
+
+/* ---------------- 代取人视图 ---------------- */
+async function refreshProxyTab() {
+  $("tab-pickupInfo").innerHTML = `
+    <label>授权单号<input id="pickupAuthId" placeholder="学生转发来的授权单号"></label>
+    <div class="btn-row"><button class="btn primary" onclick="doPickupInfo()">查看最小信息</button></div>
+    <div id="pickupInfoResult"></div>`;
+}
+
+let proxyParcelId = null;
+async function doPickupInfo() {
+  try {
+    const id = $("pickupAuthId").value.trim();
+    const r = await api("GET", `/authorizations/${encodeURIComponent(id)}/pickup-info`);
+    proxyParcelId = r.data.parcelId;
+    $("pickupInfoResult").innerHTML = `<div class="list-item">
+      <span class="badge green">${esc(r.data.status)}</span>
+      <h4>${esc(r.data.parcelNo)}</h4>
+      <p>库位：${esc(r.data.locationHint || r.data.locationCode || "-")}</p>
+      <p>核验码：${esc(r.data.verifyCode || "-")}</p>
+      <p class="muted small">有效期至 ${esc((r.data.validTo || "").replace("T", " ").slice(0, 16))}</p>
+      <label>授权动态码<input id="proxyAuthCode" placeholder="收件人转发的 6 位动态码"></label>
+      <div class="btn-row"><button class="btn primary" onclick="doProxyCheckout()">确认代取核销</button></div>
+      <div id="proxyCkResult"></div></div>`;
+  } catch (e) { $("pickupInfoResult").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+
+async function doProxyCheckout() {
+  try {
+    const credential = $("proxyAuthCode").value.trim();
+    const sig = `${proxyParcelId}|AUTHORIZATION|${credential}`;
+    const r = await api("POST", "/outbound/checkout",
+      { parcelId: proxyParcelId, credentialType: "AUTHORIZATION", credential },
+      { "Idempotency-Key": checkoutKeyFor(sig) });
+    pendingCheckout = null;
+    $("proxyCkResult").innerHTML = `<p class="ok">${esc(r.data.message)}</p>`;
+  } catch (e) { $("proxyCkResult").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
 async function doLookup() {

@@ -41,6 +41,7 @@ def seed(session):
     add_user("manager01", "李站长", "13900002222", "manager123", "manager")
     add_user("stu20260001", "张同学", "13700003333", "stu123", "student")
     add_user("stu20260002", "刘同学", "13600004444", "stu123", "student")
+    add_user("proxy01", "王代取", "13500005555", "proxy123", "proxy")
 
     # 库位：A/B 区货架 + 大件暂存位 + 滞留区
     from sqlalchemy import select

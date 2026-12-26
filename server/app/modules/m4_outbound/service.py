@@ -136,6 +136,7 @@ def authorize(db: Session, user: models.SysUser, parcel_id: str, proxy_id: str |
         raise BizError("OWNERSHIP_MISMATCH", "只能为本人包裹发起代取授权", 403)
     if parcel.status not in ("SHELVED", "OVERDUE"):
         raise BizError("STATUS_CONFLICT", "包裹不在可代取状态", 409)
+    proxy = None
     if proxy_id:
         # 代取人可填：用户 ID / 学号账号 / 手机号（与前端表单口径一致）
         proxy = db.get(models.SysUser, proxy_id)
@@ -159,7 +160,8 @@ def authorize(db: Session, user: models.SysUser, parcel_id: str, proxy_id: str |
     now = datetime.utcnow()
     code = security.generate_auth_code()
     auth = models.PickupAuthorization(
-        parcel_id=parcel_id, recipient_id=user.user_id, proxy_id=proxy_id,
+        parcel_id=parcel_id, recipient_id=user.user_id,
+        proxy_id=proxy.user_id if proxy else None,
         code_digest=security.digest_auth_code(code),
         valid_from=now, valid_to=now + timedelta(hours=valid_hours),
         status="VALID", issued_at=now,

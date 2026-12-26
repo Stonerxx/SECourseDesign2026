@@ -15,11 +15,12 @@ def test_audit_records_key_operations(client, staff, stu1, manager):
 
 
 def test_config_change_keeps_version(client, manager):
-    r = client.put("/api/v1/config/storage.period_hours", json={"value": "96"}, headers=h(manager))
+    r = client.put("/api/v1/config/storage.period_hours",
+                   json={"configValue": "96", "valueType": "integer"}, headers=h(manager))
     assert r.json()["data"]["version"] >= 2
     r2 = client.get("/api/v1/config", headers=h(manager))
     row = next(c for c in r2.json()["data"] if c["configKey"] == "storage.period_hours")
-    assert row["value"] == "96"
+    assert row["configValue"] == "96"
     # 变更留痕
     r3 = client.get("/api/v1/audit-logs?action=配置变更", headers=h(manager))
     assert r3.json()["data"]["total"] >= 1

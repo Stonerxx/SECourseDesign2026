@@ -21,8 +21,8 @@ class UserCreateRequest(CamelModel):
     account: str
     display_name: str
     phone: str
-    password: str | None = None
-    roles: list[str] = []
+    initial_password: str | None = None
+    roles: list[str]
 
 
 class UserRolesRequest(CamelModel):
@@ -31,6 +31,7 @@ class UserRolesRequest(CamelModel):
 
 class UserStatusRequest(CamelModel):
     status: str  # ACTIVE/DISABLED
+    reason: str | None = None
 
 
 # M2 入库与库位
@@ -61,7 +62,7 @@ class CheckoutRequest(CamelModel):
 
 class AuthorizationCreateRequest(CamelModel):
     proxy_id: str | None = None
-    valid_hours: int = Field(ge=1, le=168, default=24)
+    valid_hours: int = Field(ge=1, le=168)
 
 
 # M5 异常与申诉
@@ -82,7 +83,7 @@ class AppealCloseRequest(CamelModel):
 
 
 class AppealRejectRequest(CamelModel):
-    conclusion: str
+    reason: str
 
 
 class ExceptionCreateRequest(CamelModel):
@@ -114,4 +115,6 @@ class ShiftRequest(CamelModel):
 
 # M7 配置
 class ConfigValueRequest(CamelModel):
-    value: str
+    config_value: str
+    value_type: str
+    description: str | None = None

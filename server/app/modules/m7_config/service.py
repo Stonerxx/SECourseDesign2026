@@ -29,15 +29,19 @@ def list_configs(db: Session) -> list[dict]:
     return [config_to_dict(c) for c in rows]
 
 
-def put_config(db: Session, operator: models.SysUser, key: str, value: str) -> dict:
+def put_config(db: Session, operator: models.SysUser, key: str, value: str,
+               value_type: str = "string", description: str | None = None) -> dict:
     row = db.execute(select(models.SystemConfig).where(models.SystemConfig.config_key == key)).scalar_one_or_none()
     if row is None:
         row = models.SystemConfig(config_key=key, config_value=value,
-                                  value_type="integer" if value.isdigit() else "string",
-                                  description="自定义", updated_by=operator.user_id)
+                                  value_type=value_type,
+                                  description=description or "自定义", updated_by=operator.user_id)
         db.add(row)
     else:
         row.config_value = value
+        row.value_type = value_type
+        if description is not None:
+            row.description = description
         row.updated_by = operator.user_id
         row.version += 1
     db.commit()
@@ -47,7 +51,8 @@ def put_config(db: Session, operator: models.SysUser, key: str, value: str) -> d
 
 
 def query_audit(db: Session, page: int, size: int, action: str | None = None,
-                object_id: str | None = None, actor_id: str | None = None) -> dict:
+                object_id: str | None = None, actor_id: str | None = None,
+                from_: str | None = None, to: str | None = None) -> dict:
     from sqlalchemy import true
     cond = true()
     if action:
@@ -56,6 +61,10 @@ def query_audit(db: Session, page: int, size: int, action: str | None = None,
         cond = cond & (models.AuditLog.object_id == object_id)
     if actor_id:
         cond = cond & (models.AuditLog.actor_id == actor_id)
+    if from_:
+        cond = cond & (models.AuditLog.occurred_at >= from_)
+    if to:
+        cond = cond & (models.AuditLog.occurred_at <= to)
     from sqlalchemy import func
     total = db.execute(select(func.count()).select_from(models.AuditLog).where(cond)).scalar()
     rows = db.execute(

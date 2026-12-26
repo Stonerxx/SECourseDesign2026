@@ -1,6 +1,7 @@
 """应用装配：路由注册、统一响应、异常处理、后台工作进程（《详细设计》2.1）。"""
 import asyncio
 import contextlib
+import logging
 import os
 
 from fastapi import FastAPI, HTTPException, Request
@@ -21,6 +22,7 @@ from .modules.m7_config import router as m7_router
 from .web import err, new_trace_id
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
+logger = logging.getLogger(__name__)
 
 
 async def _worker(app: FastAPI):
@@ -38,11 +40,13 @@ async def _worker(app: FastAPI):
                     ensure_overdue(db)
                     refresh_snapshot(db, force=True)
         except Exception:
-            pass
+            logger.exception("background worker iteration failed")
         await asyncio.sleep(5)
 
 
 def create_app(engine=None, enable_worker: bool | None = None) -> FastAPI:
+    if not os.environ.get("CPSMS_JWT_SECRET") and not os.environ.get("PYTEST_CURRENT_TEST"):
+        logger.warning("CPSMS_JWT_SECRET 未设置，正在使用开发默认值；生产环境必须注入强随机密钥")
     app = FastAPI(title="校园快递驿站包裹管理系统 API", version="0.1.0", docs_url="/api/docs")
 
     engine = engine or make_engine(config.DB_URL)

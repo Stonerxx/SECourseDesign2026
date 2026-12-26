@@ -170,7 +170,7 @@ def shift_to_dict(s: models.ShiftSchedule) -> dict:
 def config_to_dict(c: models.SystemConfig) -> dict:
     return {
         "configKey": c.config_key,
-        "value": c.config_value,
+        "configValue": c.config_value,
         "valueType": c.value_type,
         "description": c.description,
         "updatedBy": c.updated_by,

@@ -35,14 +35,15 @@ def me(user=Depends(get_current_user), db: Session = Depends(get_db)):
 @users_router.get("/users")
 def list_users(page: int = Query(1, ge=1), size: int = Query(20, ge=1, le=100),
                keyword: str | None = Query(None),
-               _=Depends(require_role(ROLE_STAFF, ROLE_MANAGER)), db: Session = Depends(get_db)):
+               _=Depends(require_role(ROLE_MANAGER)), db: Session = Depends(get_db)):
     return ok(service.list_users(db, page, size, keyword))
 
 
-@users_router.post("/users")
+@users_router.post("/users", status_code=201)
 def create_user(body: schemas.UserCreateRequest, _=Depends(require_role(ROLE_MANAGER)),
                 db: Session = Depends(get_db)):
-    u = service.create_user(db, _, body.account, body.display_name, body.phone, body.password, body.roles)
+    u = service.create_user(db, _, body.account, body.display_name, body.phone,
+                            body.initial_password, body.roles)
     return ok(u, "账号已创建")
 
 
@@ -59,5 +60,5 @@ def set_status(user_id: str, body: schemas.UserStatusRequest, _=Depends(require_
 
 
 @users_router.get("/roles")
-def list_roles(_=Depends(require_role(ROLE_STAFF, ROLE_MANAGER)), db: Session = Depends(get_db)):
+def list_roles(_=Depends(require_role(ROLE_MANAGER)), db: Session = Depends(get_db)):
     return ok(service.list_roles(db))

@@ -56,5 +56,5 @@ def test_reject_flow(client, staff, stu1):
     d = _shelved(client, staff, stu1, "SF20261225113")
     t = client.post("/api/v1/appeals", json={"parcelId": d["parcelId"], "type": "其他",
                                              "description": "误提交"}, headers=h(stu1)).json()["data"]
-    r = client.post(f"/api/v1/appeals/{t['ticketId']}/reject", json={"conclusion": "非系统问题"}, headers=h(staff))
+    r = client.post(f"/api/v1/appeals/{t['ticketId']}/reject", json={"reason": "非系统问题"}, headers=h(staff))
     assert r.json()["data"]["status"] == "REJECTED"

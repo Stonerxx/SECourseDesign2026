@@ -1,5 +1,5 @@
 """US-05 线上发起代取授权（限时动态码）。"""
-from tests.conftest import h, intake, shelve
+from tests.conftest import checkout, h, intake, login, shelve
 
 
 def _shelved(client, staff, waybill):
@@ -60,3 +60,19 @@ def test_expired_authorization_rejected(client, staff, stu1, stu2, db):
     db.commit()
     r2 = client.get(f"/api/v1/authorizations/{auth_id}/pickup-info", headers=h(stu2))
     assert r2.status_code == 403        # 过期后不显示任何包裹信息（US-15）
+
+
+def test_authorize_by_account_stores_user_id_and_proxy_can_checkout(client, staff, stu1):
+    """代取人可按账号或手机号填写，但授权必须保存用户 ID。"""
+    d = _shelved(client, staff, "SF20261225076")
+    r = client.post(f"/api/v1/parcels/{d['parcelId']}/authorizations",
+                    json={"proxyId": "proxy01", "validHours": 24}, headers=h(stu1))
+    assert r.status_code == 201, r.text
+    a = r.json()["data"]
+    assert a["proxyId"] != "proxy01", "授权不能把账号字符串写入 proxy_id"
+    proxy_token = login(client, "proxy01", "proxy123")
+    info = client.get(f"/api/v1/authorizations/{a['authorizationId']}/pickup-info",
+                      headers=h(proxy_token))
+    assert info.status_code == 200, info.text
+    r2 = checkout(client, proxy_token, d["parcelId"], a["code"], credential_type="AUTHORIZATION")
+    assert r2.status_code == 200, r2.text

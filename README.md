@@ -1,7 +1,7 @@
 # 校园快递驿站包裹管理系统 (Campus Parcel Station Management System)
 
-> **项目状态**：✅ 需求定稿 SRS v1.1（组内评审通过）→ ✅ 分析模型 v1.0 定稿 → ✅ 概要设计/数据库设计/接口文档 → ✅ 详细设计 + 迭代计划（第 15 周评审）→ 🚧 编码阶段（迭代一已启动，CI 绿灯）
-> **版本**：v0.1.0（首个可运行版本 Tag）　|　CI：[![CI](https://github.com/Stonerxx/SECourseDesign2026/actions/workflows/ci.yml/badge.svg)](https://github.com/Stonerxx/SECourseDesign2026/actions)
+> **项目状态**：✅ 需求定稿 SRS v1.3 → ✅ 分析模型 v1.0 定稿 → ✅ 概要设计/数据库设计/接口文档 → ✅ 详细设计 + 迭代计划（第 15 周评审）→ 🚧 编码阶段（迭代一评审整改，CI 绿灯）
+> **版本**：PR #44 评审中（Tag v0.1.0 待合并后确认）　|　CI：[![CI](https://github.com/Stonerxx/SECourseDesign2026/actions/workflows/ci.yml/badge.svg)](https://github.com/Stonerxx/SECourseDesign2026/actions)
 
 ## 📖 项目简介
 本项目旨在为高校快递驿站提供一套轻量级、高效率的**微型仓储管理系统（Mini-WMS）**。系统聚焦于包裹"到件之后"的驿站内部流转环节，通过数字化手段解决取件排队、错拿丢件、滞留件堆积及代取不便等真实痛点。
@@ -24,7 +24,7 @@ python scripts/seed_demo.py        # 可选：演示数据（3 件包裹入库�
 uvicorn app.main:app --port 8000   # 访问 http://localhost:8000
 ```
 
-- 演示账号：`stu20260001/stu123`（学生）、`staff01/staff123`（员工）、`manager01/manager123`（站长）
+- 演示账号：`stu20260001/stu123`（学生）、`proxy01/proxy123`（代取人）、`staff01/staff123`（员工）、`manager01/manager123`（站长）
 - 接口文档：`http://localhost:8000/api/docs`（自动生成的 OpenAPI，契约见 docs/api/openapi.yaml）
 - 部署说明（服务器/客户端/数据库/网络拓扑）：[docs/design/部署图.md](docs/design/部署图.md)
 - 开发/演示用 SQLite（零安装）；生产预留 MySQL（ADR-0003）
@@ -35,26 +35,26 @@ uvicorn app.main:app --port 8000   # 访问 http://localhost:8000
 |---|---|---|---|
 | 1 | 调研材料 | [docs/requirements](docs/requirements)（访谈、问卷、调研报告） | ✅ |
 | 2 | 用户故事 Issue | [26 条故事 Issue（story 标签）](https://github.com/Stonerxx/SECourseDesign2026/issues?q=label%3Astory) + [用户故事清单](docs/requirements/用户故事清单.md) | ✅ |
-| 3 | SRS v1.0 Release | [SRS v1.1 Release（指导教师评审通过）](https://github.com/Stonerxx/SECourseDesign2026/releases) + [需求规格说明书](docs/requirements/需求规格说明书（SRS）.md) | ✅ |
+| 3 | SRS Release | [SRS v1.1 Release（指导教师评审通过）](https://github.com/Stonerxx/SECourseDesign2026/releases) + [需求规格说明书 v1.3](docs/requirements/需求规格说明书（SRS）.md) | ✅ |
 | 4 | 分析模型源文件 | [models](models)（Mermaid .mmd 源 + 渲染 PNG） | ✅ |
 | 5 | 设计文档与 ADR | [docs/design](docs/design)（概要/详细设计、数据库、接口）+ [docs/adr](docs/adr)（ADR-0001—0011） | ✅ |
 | 6 | 部署图 | [docs/design/部署图.md](docs/design/部署图.md)（服务器/客户端/网络拓扑） | ✅ |
 | 7 | 测试计划与 CI 记录 | [docs/test/测试计划.md](docs/test/测试计划.md) + [.github/workflows/ci.yml](.github/workflows/ci.yml) + [Actions 记录](https://github.com/Stonerxx/SECourseDesign2026/actions) | ✅ |
 | 8 | AI 使用报告 | [docs/AI使用报告-需求分析与建模阶段.md](docs/AI使用报告-需求分析与建模阶段.md) | ✅ |
 
-- **首个可运行版本 Tag**：[v0.1.0](https://github.com/Stonerxx/SECourseDesign2026/tags)
+- **版本 Tag**：PR #44 合并后按计划创建 v0.1.0 Release
 - **Milestones**：[M2 迭代一 / M3 迭代二 / M4 迭代三](https://github.com/Stonerxx/SECourseDesign2026/milestones)（验收标准见 [迭代计划](docs/process/迭代计划.md)）
 - **缺陷跟踪**：`bug` 标签 Issue，修复 PR 合并前 CI 必须转绿（约定见 [测试计划](docs/test/测试计划.md) 5 节）
 
 ## 📂 项目文档索引
 
-- [x] [`docs/requirements`](docs/requirements)：需求调研报告、访谈与问卷、[用户故事清单 v1.0](docs/requirements/用户故事清单.md)、[SRS v1.1](docs/requirements/需求规格说明书（SRS）.md)、[需求追踪矩阵 v1.3](docs/requirements/需求追踪矩阵.md)
-- [x] [`docs/design`](docs/design)：[用例图](docs/design/用例图.md)、[分析模型 v1.0](docs/design/分析模型.md)、[概要设计 v0.1](docs/design/概要设计.md)、[数据库设计 v0.1](docs/design/数据库设计.md)、**[详细设计 v1.0](docs/design/详细设计.md)**、**[部署图 v1.0](docs/design/部署图.md)**
+- [x] [`docs/requirements`](docs/requirements)：需求调研报告、访谈与问卷、[用户故事清单 v1.0](docs/requirements/用户故事清单.md)、[SRS v1.3](docs/requirements/需求规格说明书（SRS）.md)、[需求追踪矩阵 v1.4](docs/requirements/需求追踪矩阵.md)
+- [x] [`docs/design`](docs/design)：[用例图](docs/design/用例图.md)、[分析模型 v1.0](docs/design/分析模型.md)、[概要设计 v1.0](docs/design/概要设计.md)、[数据库设计 v0.1](docs/design/数据库设计.md)、**[详细设计 v1.0](docs/design/详细设计.md)**、**[部署图 v1.0](docs/design/部署图.md)**
 - [x] [`docs/adr`](docs/adr)：架构决策记录（ADR-0001—0011，选定方案/理由/放弃备选）
-- [x] [`docs/api`](docs/api)：[接口文档 v0.1](docs/api/接口文档.md)、[OpenAPI 契约](docs/api/openapi.yaml)
+- [x] [`docs/api`](docs/api)：[接口文档 v0.2](docs/api/接口文档.md)、[OpenAPI 契约](docs/api/openapi.yaml)
 - [x] [`docs/process`](docs/process)：[需求变更管理流程](docs/process/需求变更管理流程.md)、**[迭代计划 v1.0](docs/process/迭代计划.md)**、**[设计评审记录](docs/process/设计评审记录.md)**
 - [x] [`docs/test`](docs/test)：**[测试计划 v1.0](docs/test/测试计划.md)**（每里程碑测试矩阵 + 故事↔测试对照）
-- [x] [`server`](server)：后端（FastAPI/SQLAlchemy，模块化单体 M1—M7）+ 前端 SPA + 59 条自动化测试 + CI 工作流
+- [x] [`server`](server)：后端（FastAPI/SQLAlchemy，模块化单体 M1—M7）+ 前端 SPA + 60 条自动化测试 + CI 工作流
 - [x] [`models`](models)：模型源文件（Mermaid .mmd，class/sequence/state/use-case/design 分目录）
 
 ## 🔁 需求变更通道
