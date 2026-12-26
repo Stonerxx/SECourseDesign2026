@@ -1,7 +1,8 @@
 # 校园快递驿站包裹管理系统 (Campus Parcel Station Management System)
 
-> **项目状态**：✅ 需求定稿 SRS v1.3 → ✅ 分析模型 v1.0 定稿 → ✅ 概要设计/数据库设计/接口文档 → ✅ 详细设计 + 迭代计划（第 15 周评审）→ 🚧 编码阶段（迭代一评审整改，CI 绿灯）
-> **版本**：PR #44 评审中（Tag v0.1.0 待合并后确认）　|　CI：[![CI](https://github.com/Stonerxx/SECourseDesign2026/actions/workflows/ci.yml/badge.svg)](https://github.com/Stonerxx/SECourseDesign2026/actions)
+> **项目状态**：✅ 需求定稿 SRS v1.3 → ✅ 分析/设计文档 → ✅ 迭代一核心闭环（PR #44 已合并，CI 绿灯）→ 🚧 冲刺阶段：补齐 M3/M4 验收缺口与交付文档
+> **版本**：`main @ 8c649de`，PR #44 已合并，`v0.1.0` Release 已发布　|　CI：[![CI](https://github.com/Stonerxx/SECourseDesign2026/actions/workflows/ci.yml/badge.svg)](https://github.com/Stonerxx/SECourseDesign2026/actions)
+> **冲刺期跟踪（2026-12-26 晚）**：M3/M4 后端基础已入库，当前重点是 US-07/11/20 验收缺口、异常台账前端和答辩前收口；风险见 [风险登记册](docs/process/风险登记册.md)，M2 收口见 [M2 收口检查单](docs/process/M2收口检查单.md)。
 
 ## 📖 项目简介
 本项目旨在为高校快递驿站提供一套轻量级、高效率的**微型仓储管理系统（Mini-WMS）**。系统聚焦于包裹"到件之后"的驿站内部流转环节，通过数字化手段解决取件排队、错拿丢件、滞留件堆积及代取不便等真实痛点。
@@ -42,7 +43,7 @@ uvicorn app.main:app --port 8000   # 访问 http://localhost:8000
 | 7 | 测试计划与 CI 记录 | [docs/test/测试计划.md](docs/test/测试计划.md) + [.github/workflows/ci.yml](.github/workflows/ci.yml) + [Actions 记录](https://github.com/Stonerxx/SECourseDesign2026/actions) | ✅ |
 | 8 | AI 使用报告 | [docs/AI使用报告-需求分析与建模阶段.md](docs/AI使用报告-需求分析与建模阶段.md) | ✅ |
 
-- **版本 Tag**：PR #44 合并后按计划创建 v0.1.0 Release
+- **版本 Tag**：`v0.1.0` Release 已发布（迭代一核心闭环）；`v0.2.0`（M3）与 `v1.0.0`（M4）按迭代计划推进
 - **Milestones**：[M2 迭代一 / M3 迭代二 / M4 迭代三](https://github.com/Stonerxx/SECourseDesign2026/milestones)（验收标准见 [迭代计划](docs/process/迭代计划.md)）
 - **缺陷跟踪**：`bug` 标签 Issue，修复 PR 合并前 CI 必须转绿（约定见 [测试计划](docs/test/测试计划.md) 5 节）
 
@@ -52,7 +53,7 @@ uvicorn app.main:app --port 8000   # 访问 http://localhost:8000
 - [x] [`docs/design`](docs/design)：[用例图](docs/design/用例图.md)、[分析模型 v1.0](docs/design/分析模型.md)、[概要设计 v1.0](docs/design/概要设计.md)、[数据库设计 v0.1](docs/design/数据库设计.md)、**[详细设计 v1.0](docs/design/详细设计.md)**、**[部署图 v1.0](docs/design/部署图.md)**
 - [x] [`docs/adr`](docs/adr)：架构决策记录（ADR-0001—0011，选定方案/理由/放弃备选）
 - [x] [`docs/api`](docs/api)：[接口文档 v0.2](docs/api/接口文档.md)、[OpenAPI 契约](docs/api/openapi.yaml)
-- [x] [`docs/process`](docs/process)：[需求变更管理流程](docs/process/需求变更管理流程.md)、**[迭代计划 v1.0](docs/process/迭代计划.md)**、**[设计评审记录](docs/process/设计评审记录.md)**
+- [x] [`docs/process`](docs/process)：[需求变更管理流程](docs/process/需求变更管理流程.md)、**[迭代计划 v1.0](docs/process/迭代计划.md)**、**[设计评审记录](docs/process/设计评审记录.md)**、[冲刺阶段分工方案](docs/process/冲刺阶段分工方案.md)、[风险登记册](docs/process/风险登记册.md)、[M2 收口检查单](docs/process/M2收口检查单.md)
 - [x] [`docs/test`](docs/test)：**[测试计划 v1.0](docs/test/测试计划.md)**（每里程碑测试矩阵 + 故事↔测试对照）
 - [x] [`server`](server)：后端（FastAPI/SQLAlchemy，模块化单体 M1—M7）+ 前端 SPA + 60 条自动化测试 + CI 工作流
 - [x] [`models`](models)：模型源文件（Mermaid .mmd，class/sequence/state/use-case/design 分目录）
