@@ -123,11 +123,11 @@ def shelve(db: Session, operator: models.SysUser, parcel_id: str, location_id: s
     loc.occupancy += 1
     db.add(models.LocationChange(parcel_id=p.parcel_id, to_location_id=loc.location_id,
                                  change_type="SHELVE", operator_id=operator.user_id, changed_at=now))
-    db.commit()
-    # BR-03 上架后才通知；BR-12 通知失败不回滚上架（发件箱在事务后由工作进程发送，ADR-0005）
+    # BR-03 上架后才通知；通知记录与上架状态同事务提交，实际发送由工作进程负责
     emit(db, p, "parcel_shelved",
          {"pickupCode": code, "location": loc.location_code, "deadline": to_iso(p.storage_deadline)},
          recipient_id=p.recipient_id)
+    db.commit()
     audit(db, operator.user_id, None, "上架", "SUCCESS", object_type="parcel", object_id=p.parcel_id,
           detail=f"库位 {loc.location_code}，取件码 {code}")
     return parcel_to_dict(p, loc, show_full_code=True)

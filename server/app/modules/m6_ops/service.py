@@ -77,9 +77,9 @@ def remind(db: Session, staff: models.SysUser, parcel_ids: list[str]) -> dict:
         db.add(models.OverdueAction(parcel_id=pid, overdue_days=days, action_type="REMIND",
                                     channel="sms-mock", operator_id=staff.user_id,
                                     result="已发送", batch_id=batch_id))
-        db.commit()
         emit(db, p, "overdue_remind",
              {"deadline": to_iso(p.storage_deadline), "days": days}, recipient_id=p.recipient_id)
+        db.commit()
         results.append({"parcelId": pid, "success": True, "code": "OK", "message": "催取通知已发送"})
     audit(db, staff.user_id, None, "批量催取", "SUCCESS", object_type="overdue_action", object_id=batch_id,
           detail=f"{len([r for r in results if r['success']])}/{len(parcel_ids)} 成功")
@@ -109,10 +109,10 @@ def return_parcel(db: Session, staff: models.SysUser, parcel_id: str, reason: st
                                 overdue_days=max(0, (now - p.storage_deadline).days) if p.storage_deadline else 0,
                                 action_type="RETURN", operator_id=staff.user_id,
                                 result=f"承运方 {carrier}，交接单 {handover_no}"))
+    emit(db, p, "parcel_returned", {"reason": reason, "carrier": carrier}, recipient_id=p.recipient_id)
     db.commit()
     audit(db, staff.user_id, None, "退回", "SUCCESS", object_type="parcel", object_id=parcel_id,
           detail=f"{reason}/{carrier}")
-    emit(db, p, "parcel_returned", {"reason": reason, "carrier": carrier}, recipient_id=p.recipient_id)
     loc = old_loc
     return parcel_to_dict(p, loc, show_full_code=True)
 

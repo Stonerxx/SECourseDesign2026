@@ -76,9 +76,9 @@ def accept(db: Session, staff: models.SysUser, ticket_id: str) -> dict:
     t.status = "PROCESSING"
     t.assignee_id = staff.user_id
     t.accepted_at = datetime.utcnow()
+    _notify_recipient(db, t, "appeal_accepted", {"ticketNo": t.ticket_no, "staff": staff.display_name})
     db.commit()
     audit(db, staff.user_id, None, "工单受理", "SUCCESS", object_type="appeal_ticket", object_id=ticket_id)
-    _notify_recipient(db, t, "appeal_accepted", {"ticketNo": t.ticket_no, "staff": staff.display_name})
     return ticket_to_dict(t)
 
 
@@ -92,10 +92,10 @@ def conclude(db: Session, staff: models.SysUser, ticket_id: str, conclusion: str
         db.add(models.ExceptionRecord(parcel_id=t.parcel_id, appeal_ticket_id=t.ticket_id,
                                       exception_type="LOST", measures=measures, result=conclusion,
                                       operator_id=staff.user_id, occurred_at=datetime.utcnow()))
+    _notify_recipient(db, t, "appeal_concluded", {"ticketNo": t.ticket_no, "conclusion": conclusion})
     db.commit()
     audit(db, staff.user_id, None, "工单结论", "SUCCESS", object_type="appeal_ticket", object_id=ticket_id,
           detail=f"措施：{measures or '-'}")
-    _notify_recipient(db, t, "appeal_concluded", {"ticketNo": t.ticket_no, "conclusion": conclusion})
     return ticket_to_dict(t)
 
 
@@ -110,9 +110,9 @@ def close(db: Session, staff: models.SysUser, ticket_id: str, conclusion: str | 
     t.status = "CLOSED"
     t.assignee_id = t.assignee_id or staff.user_id
     t.closed_at = datetime.utcnow()
+    _notify_recipient(db, t, "appeal_closed", {"ticketNo": t.ticket_no, "conclusion": t.conclusion})
     db.commit()
     audit(db, staff.user_id, None, "工单关闭", "SUCCESS", object_type="appeal_ticket", object_id=ticket_id)
-    _notify_recipient(db, t, "appeal_closed", {"ticketNo": t.ticket_no, "conclusion": t.conclusion})
     return ticket_to_dict(t)
 
 
@@ -124,9 +124,9 @@ def reject(db: Session, staff: models.SysUser, ticket_id: str, conclusion: str) 
     t.conclusion = conclusion
     t.assignee_id = t.assignee_id or staff.user_id
     t.closed_at = datetime.utcnow()
+    _notify_recipient(db, t, "appeal_rejected", {"ticketNo": t.ticket_no, "conclusion": conclusion})
     db.commit()
     audit(db, staff.user_id, None, "工单驳回", "SUCCESS", object_type="appeal_ticket", object_id=ticket_id)
-    _notify_recipient(db, t, "appeal_rejected", {"ticketNo": t.ticket_no, "conclusion": conclusion})
     return ticket_to_dict(t)
 
 

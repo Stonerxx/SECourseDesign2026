@@ -36,7 +36,7 @@ ADAPTERS = {"inapp": InAppAdapter(), "sms-mock": MockSmsAdapter()}
 
 def emit(db: Session, parcel: models.Parcel | None, template_code: str, params: dict,
          recipient_id: str | None = None, channel: str = "inapp") -> models.Notification:
-    """业务事务内写发件箱记录（ADR-0005）；调用方在事务提交前调用。"""
+    """在发件箱中写入一条待发送通知，由调用方与业务状态一起提交。"""
     n = models.Notification(
         parcel_id=parcel.parcel_id if parcel else None,
         recipient_id=recipient_id or (parcel.recipient_id if parcel else None),
@@ -45,7 +45,6 @@ def emit(db: Session, parcel: models.Parcel | None, template_code: str, params: 
         status="PENDING",
     )
     db.add(n)
-    db.commit()
     return n
 
 

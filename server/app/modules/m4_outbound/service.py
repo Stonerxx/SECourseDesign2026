@@ -100,6 +100,10 @@ def checkout(db: Session, user: models.SysUser, parcel_id: str, credential_type:
             loc = db.get(models.Location, parcel.current_location_id)
             if loc and loc.occupancy > 0:
                 loc.occupancy -= 1
+        if authorization:
+            emit(db, parcel, "picked_by_proxy",
+                 {"proxy": user.display_name, "time": to_iso(now)},
+                 recipient_id=parcel.recipient_id)
         db.commit()
     except Exception:
         db.rollback()
@@ -114,11 +118,6 @@ def checkout(db: Session, user: models.SysUser, parcel_id: str, credential_type:
             return data, True
         raise BizError("CHECKOUT_CONFLICT", "核销冲突，请重试", 409)
 
-    # 3. 事务后通知（BR-12：失败不回滚核销）
-    if authorization:
-        emit(db, parcel, "picked_by_proxy",
-             {"proxy": user.display_name, "time": to_iso(now)},
-             recipient_id=parcel.recipient_id)
     audit(db, user.user_id, ",".join(roles), "核销", "SUCCESS", object_type="parcel", object_id=parcel.parcel_id,
           detail=f"凭证类型 {credential_type}")
     remaining = _remaining_count(db, parcel.recipient_id)
