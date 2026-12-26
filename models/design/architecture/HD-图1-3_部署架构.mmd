@@ -1,14 +1,10 @@
-%% 校园快递驿站包裹管理系统 —— 部署架构（概要设计 v0.1，技术中立）
+%% 校园快递驿站包裹管理系统 —— 部署架构（概要设计 v1.0；CHG-01：前端单一 Web 形态）
 %% 对应《概要设计》图 1-3；单站点部署，预留多站点扩展
 flowchart LR
     subgraph SITE["驿站现场"]
-        Mobile["学生/代取人<br/>移动端"]
-        PC["员工/站长<br/>PC 端"]
+        Mobile["学生/代取人<br/>手机浏览器"]
+        PC["员工/站长<br/>PC 浏览器"]
         Scanner["扫码枪/标签打印机"]
-        subgraph KIOSK["自助出库机"]
-            KioskUI["核销客户端"]
-            Local[("本地缓存<br/>离线核销记录/授权快照")]
-        end
     end
 
     subgraph SERVER["服务端（单站点）"]
@@ -29,10 +25,7 @@ flowchart LR
 
     Mobile -->|HTTPS/JSON| Proxy
     PC -->|HTTPS/JSON| Proxy
-    KioskUI -->|在线时 HTTPS/JSON| Proxy
     PC -.->|USB/HID/驱动| Scanner
-    KioskUI <-->|断网时本地核销| Local
-    Local -.->|恢复后批量补传| Proxy
     Proxy --> App
     App --> Worker
     App --> DB

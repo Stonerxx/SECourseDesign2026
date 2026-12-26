@@ -5,7 +5,7 @@ info:
   description: '### 概要设计 v0.1 配套接口契约
 
 
-    技术中立：仅约定 REST/JSON、资源、认证、错误、幂等与离线补传；不绑定语言、框架、数据库或消息中间件。
+    仅约定 REST/JSON、资源、认证、错误与幂等；不绑定语言、框架、数据库或消息中间件。前端为单一 Web 形态（响应式），无自助机/小程序终端（变更记录见 docs/process/设计评审记录.md）。
 
 
     - 基础路径：/api/v1
@@ -14,7 +14,9 @@ info:
 
     - 成功/失败统一响应体：success/code/message/data/traceId
 
-    - 核销与离线批量补传需 Idempotency-Key
+    - 核销需 Idempotency-Key（Header）
+
+    - 标记 x-status: planned 的操作为迭代二/三规划范围，本迭代未交付
 
     - 详细说明见 docs/api/接口文档.md'
 servers:
@@ -22,7 +24,7 @@ servers:
   description: 当前部署（HTTPS/JSON）
 tags:
 - name: Auth
-  description: 登录、会话与设备令牌
+  description: 登录与会话
 - name: Users
   description: 账号与角色
 - name: Locations
@@ -34,7 +36,7 @@ tags:
 - name: Notifications
   description: 通知与模板
 - name: Outbound
-  description: 核销与离线补传
+  description: 出库核销
 - name: Authorizations
   description: 代取授权
 - name: Appeals
@@ -64,7 +66,6 @@ paths:
       - Auth
       summary: 账号登录
       operationId: login
-      parameters: []
       responses:
         '200':
           description: 成功
@@ -101,7 +102,6 @@ paths:
       - Auth
       summary: 登出并失效当前会话
       operationId: logout
-      parameters: []
       responses:
         '200':
           description: 成功
@@ -131,7 +131,6 @@ paths:
       - Auth
       summary: 当前用户与权限
       operationId: getMe
-      parameters: []
       responses:
         '200':
           description: 成功
@@ -155,43 +154,6 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalError'
-  /auth/device-token:
-    post:
-      tags:
-      - Auth
-      summary: 自助机设备换取令牌
-      operationId: deviceToken
-      parameters: []
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LoginResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/Unprocessable'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/DeviceTokenRequest'
   /users:
     get:
       tags:
@@ -205,23 +167,25 @@ paths:
         schema:
           type: integer
           minimum: 1
+          default: 1
+          title: Page
       - name: size
         in: query
         required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
+          minimum: 1
+          default: 20
+          title: Size
       - name: keyword
         in: query
         required: false
         schema:
-          type: string
-      - name: status
-        in: query
-        required: false
-        schema:
-          type: string
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Keyword
       responses:
         '200':
           description: 成功
@@ -250,7 +214,6 @@ paths:
       - Users
       summary: 新增账号
       operationId: createUser
-      parameters: []
       responses:
         '201':
           description: 成功
@@ -368,7 +331,6 @@ paths:
       - Users
       summary: 角色字典
       operationId: listRoles
-      parameters: []
       responses:
         '200':
           description: 成功
@@ -394,6 +356,7 @@ paths:
           $ref: '#/components/responses/InternalError'
   /locations:
     get:
+      x-status: planned
       tags:
       - Locations
       summary: 库位列表
@@ -439,16 +402,13 @@ paths:
       summary: 推荐库位
       operationId: recommendLocations
       parameters:
-      - name: parcelId
+      - name: sizeType
         in: query
         required: true
         schema:
           type: string
-      - name: sizeType
-        in: query
-        required: false
-        schema:
-          type: string
+          pattern: ^(SMALL|LARGE)$
+          title: Sizetype
       responses:
         '200':
           description: 成功
@@ -485,23 +445,33 @@ paths:
         schema:
           type: integer
           minimum: 1
+          default: 1
+          title: Page
       - name: size
         in: query
         required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
+          minimum: 1
+          default: 20
+          title: Size
       - name: status
         in: query
         required: false
         schema:
-          type: string
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Status
       - name: keyword
         in: query
         required: false
         schema:
-          type: string
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Keyword
       responses:
         '200':
           description: 成功
@@ -530,7 +500,6 @@ paths:
       - Parcels
       summary: 入库登记
       operationId: registerParcel
-      parameters: []
       responses:
         '201':
           description: 成功
@@ -572,6 +541,7 @@ paths:
         required: true
         schema:
           type: string
+          title: Waybillno
       responses:
         '200':
           description: 成功
@@ -760,18 +730,17 @@ paths:
         schema:
           type: integer
           minimum: 1
+          default: 1
+          title: Page
       - name: size
         in: query
         required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
-      - name: status
-        in: query
-        required: false
-        schema:
-          type: string
+          minimum: 1
+          default: 20
+          title: Size
       responses:
         '200':
           description: 成功
@@ -801,7 +770,6 @@ paths:
       - Queries
       summary: 本人剩余在库件数
       operationId: myRemainingCount
-      parameters: []
       responses:
         '200':
           description: 成功
@@ -829,14 +797,15 @@ paths:
     get:
       tags:
       - Queries
-      summary: 按取件码/快递码换查
+      summary: 按运单号查询本人包裹
       operationId: lookupParcel
       parameters:
-      - name: code
+      - name: waybillNo
         in: query
         required: true
         schema:
           type: string
+          title: Waybillno
       responses:
         '200':
           description: 成功
@@ -901,7 +870,6 @@ paths:
       - Queries
       summary: 当前站点负载快照
       operationId: stationLoad
-      parameters: []
       responses:
         '200':
           description: 成功
@@ -938,18 +906,17 @@ paths:
         schema:
           type: integer
           minimum: 1
+          default: 1
+          title: Page
       - name: size
         in: query
         required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
-      - name: status
-        in: query
-        required: false
-        schema:
-          type: string
+          minimum: 1
+          default: 20
+          title: Size
       responses:
         '200':
           description: 成功
@@ -1010,6 +977,7 @@ paths:
           $ref: '#/components/responses/InternalError'
   /notification-templates:
     get:
+      x-status: planned
       tags:
       - Notifications
       summary: 通知模板列表
@@ -1049,6 +1017,7 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
     post:
+      x-status: planned
       tags:
       - Notifications
       summary: 新增通知模板
@@ -1085,6 +1054,7 @@ paths:
               $ref: '#/components/schemas/NotificationTemplateRequest'
   /notification-templates/{templateId}:
     put:
+      x-status: planned
       tags:
       - Notifications
       summary: 修改通知模板
@@ -1131,7 +1101,12 @@ paths:
       summary: 出库核销
       operationId: checkout
       parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          title: Idempotency-Key
       responses:
         '200':
           description: 成功
@@ -1161,78 +1136,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CheckoutRequest'
-  /kiosk/snapshot:
-    get:
-      tags:
-      - Outbound
-      summary: 自助机获取快照
-      operationId: kioskSnapshot
-      parameters:
-      - name: deviceId
-        in: query
-        required: true
-        schema:
-          type: string
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/KioskSnapshotResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/Unprocessable'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /kiosk/offline-batches:
-    post:
-      tags:
-      - Outbound
-      summary: 离线批量补传
-      operationId: uploadOfflineBatch
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OfflineBatchResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/Unprocessable'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/OfflineBatchRequest'
   /parcels/{parcelId}/authorizations:
     post:
       tags:
@@ -1392,18 +1295,17 @@ paths:
         schema:
           type: integer
           minimum: 1
+          default: 1
+          title: Page
       - name: size
         in: query
         required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
-      - name: status
-        in: query
-        required: false
-        schema:
-          type: string
+          minimum: 1
+          default: 20
+          title: Size
       responses:
         '200':
           description: 成功
@@ -1432,7 +1334,6 @@ paths:
       - Appeals
       summary: 提交申诉
       operationId: createAppeal
-      parameters: []
       responses:
         '201':
           description: 成功
@@ -1668,18 +1569,17 @@ paths:
         schema:
           type: integer
           minimum: 1
+          default: 1
+          title: Page
       - name: size
         in: query
         required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
-      - name: status
-        in: query
-        required: false
-        schema:
-          type: string
+          minimum: 1
+          default: 20
+          title: Size
       responses:
         '200':
           description: 成功
@@ -1708,7 +1608,6 @@ paths:
       - Exceptions
       summary: 登记异常
       operationId: createException
-      parameters: []
       responses:
         '201':
           description: 成功
@@ -1751,18 +1650,17 @@ paths:
         schema:
           type: integer
           minimum: 1
+          default: 1
+          title: Page
       - name: size
         in: query
         required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
-      - name: status
-        in: query
-        required: false
-        schema:
-          type: string
+          minimum: 1
+          default: 20
+          title: Size
       responses:
         '200':
           description: 成功
@@ -1792,7 +1690,6 @@ paths:
       - Overdue
       summary: 批量催取
       operationId: remindOverdue
-      parameters: []
       responses:
         '200':
           description: 成功
@@ -1869,19 +1766,6 @@ paths:
       - Dashboard
       summary: 运营指标
       operationId: dashboardMetrics
-      parameters:
-      - name: from
-        in: query
-        required: false
-        schema:
-          type: string
-          format: date
-      - name: to
-        in: query
-        required: false
-        schema:
-          type: string
-          format: date
       responses:
         '200':
           description: 成功
@@ -1911,19 +1795,6 @@ paths:
       - Dashboard
       summary: 员工统计
       operationId: dashboardStaff
-      parameters:
-      - name: from
-        in: query
-        required: false
-        schema:
-          type: string
-          format: date
-      - name: to
-        in: query
-        required: false
-        schema:
-          type: string
-          format: date
       responses:
         '200':
           description: 成功
@@ -1954,23 +1825,23 @@ paths:
       summary: 排班列表
       operationId: listShifts
       parameters:
-      - name: dateFrom
+      - name: page
         in: query
         required: false
         schema:
-          type: string
-          format: date
-      - name: dateTo
+          type: integer
+          minimum: 1
+          default: 1
+          title: Page
+      - name: size
         in: query
         required: false
         schema:
-          type: string
-          format: date
-      - name: status
-        in: query
-        required: false
-        schema:
-          type: string
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Size
       responses:
         '200':
           description: 成功
@@ -1999,7 +1870,6 @@ paths:
       - Shifts
       summary: 新增排班
       operationId: createShift
-      parameters: []
       responses:
         '201':
           description: 成功
@@ -2031,6 +1901,7 @@ paths:
               $ref: '#/components/schemas/ShiftRequest'
   /shifts/{shiftId}:
     put:
+      x-status: planned
       tags:
       - Shifts
       summary: 修改排班
@@ -2107,6 +1978,7 @@ paths:
           $ref: '#/components/responses/InternalError'
   /shifts/export:
     get:
+      x-status: planned
       tags:
       - Shifts
       summary: 导出排班
@@ -2153,7 +2025,6 @@ paths:
       - Config
       summary: 查看业务参数
       operationId: listConfig
-      parameters: []
       responses:
         '200':
           description: 成功
@@ -2225,41 +2096,63 @@ paths:
       summary: 审计日志查询
       operationId: listAuditLogs
       parameters:
-      - name: from
-        in: query
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - name: to
-        in: query
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - name: actorId
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: action
-        in: query
-        required: false
-        schema:
-          type: string
       - name: page
         in: query
         required: false
         schema:
           type: integer
           minimum: 1
+          default: 1
+          title: Page
       - name: size
         in: query
         required: false
         schema:
           type: integer
-          minimum: 1
           maximum: 100
+          minimum: 1
+          default: 20
+          title: Size
+      - name: action
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Action
+      - name: actorId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Actorid
+      - name: objectId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Objectid
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: From
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: To
       responses:
         '200':
           description: 成功
@@ -2285,6 +2178,7 @@ paths:
           $ref: '#/components/responses/InternalError'
   /files:
     post:
+      x-status: planned
       tags:
       - Files
       summary: 上传证据附件
@@ -2327,6 +2221,7 @@ paths:
               - file
   /callbacks/notification-delivery:
     post:
+      x-status: planned
       tags:
       - Callbacks
       summary: 通知送达回执
@@ -2508,27 +2403,14 @@ components:
     AuthSession:
       type: object
       properties:
-        accessToken:
+        token:
           type: string
-        expiresIn:
-          type: integer
-          description: 相对秒数
+          description: Bearer 令牌（固定 30 分钟有效期，注销/停用即时失效）
         user:
           $ref: '#/components/schemas/User'
-        roles:
-          type: array
-          items:
-            type: string
-        permissions:
-          type: array
-          items:
-            type: string
       required:
-      - accessToken
-      - expiresIn
+      - token
       - user
-      - roles
-      - permissions
     User:
       type: object
       properties:
@@ -2564,7 +2446,7 @@ components:
           - student
           - proxy
           - staff
-          - master
+          - manager
         roleName:
           type: string
         permissions:
@@ -2594,8 +2476,8 @@ components:
           type: string
           enum:
           - SHELF
-          - LARGE_ITEM
-          - OVERDUE_AREA
+          - BULKY
+          - HOLD
         capacity:
           type: integer
         occupancy:
@@ -3057,81 +2939,6 @@ components:
       required:
       - parcelId
       - items
-    KioskSnapshot:
-      type: object
-      properties:
-        deviceId:
-          type: string
-        generatedAt:
-          type: string
-          format: date-time
-        validUntil:
-          type: string
-          format: date-time
-        snapshotVersion:
-          type: string
-        items:
-          type: array
-          items:
-            type: object
-          description: 设备离线核销所需的最小包裹/授权快照；具体结构在详细设计中确定
-      required:
-      - deviceId
-      - generatedAt
-      - validUntil
-      - snapshotVersion
-    OfflineBatchRecord:
-      type: object
-      properties:
-        clientRecordId:
-          type: string
-        idempotencyKey:
-          type: string
-        parcelId:
-          type: string
-        credentialType:
-          type: string
-          enum:
-          - PERSONAL
-          - AUTHORIZATION
-        credential:
-          type: string
-        occurredAt:
-          type: string
-          format: date-time
-      required:
-      - clientRecordId
-      - idempotencyKey
-      - parcelId
-      - credentialType
-      - credential
-      - occurredAt
-    OfflineBatchResult:
-      type: object
-      properties:
-        batchId:
-          type: string
-        results:
-          type: array
-          items:
-            type: object
-            properties:
-              clientRecordId:
-                type: string
-              success:
-                type: boolean
-              code:
-                type: string
-              message:
-                type: string
-            required:
-            - clientRecordId
-            - success
-            - code
-            - message
-      required:
-      - batchId
-      - results
     OverdueBatchResult:
       type: object
       properties:
@@ -3161,38 +2968,39 @@ components:
     DashboardMetrics:
       type: object
       properties:
-        asOf:
+        snapshotAt:
           type: string
           format: date-time
         inStockCount:
           type: integer
-        todayInbound:
+        todayInboundCount:
           type: integer
-        todayOutbound:
+        todayOutboundCount:
+          type: integer
+        overdueCount:
           type: integer
         overdueRate:
           type: number
         exceptionCount:
           type: integer
-        notificationDeliveredRate:
-          type: number
-        delayedSeconds:
+        onSiteCount:
           type: integer
-          description: 看板数据延迟
+        queueEstimate:
+          type: integer
+        peakWarning:
+          type: boolean
+        source:
+          type: string
       required:
-      - asOf
+      - snapshotAt
       - inStockCount
-      - todayInbound
-      - todayOutbound
+      - todayInboundCount
+      - todayOutboundCount
+      - overdueRate
+      - exceptionCount
     StaffStats:
       type: object
       properties:
-        from:
-          type: string
-          format: date
-        to:
-          type: string
-          format: date
         items:
           type: array
           items:
@@ -3202,15 +3010,25 @@ components:
                 type: string
               displayName:
                 type: string
-              inboundCount:
-                type: integer
-              outboundCount:
-                type: integer
-              exceptionHandledCount:
-                type: integer
+              today:
+                type: object
+                properties:
+                  inbound:
+                    type: integer
+                  outbound:
+                    type: integer
+                  exception:
+                    type: integer
+              week:
+                type: object
+                properties:
+                  inbound:
+                    type: integer
+                  outbound:
+                    type: integer
+                  exception:
+                    type: integer
       required:
-      - from
-      - to
       - items
     ConfigItem:
       type: object
@@ -3288,73 +3106,63 @@ components:
     LoginRequest:
       type: object
       properties:
-        credentialType:
-          type: string
-          enum:
-          - password
-          - campus_sso
-          default: password
         account:
           type: string
+          title: Account
         password:
           type: string
-          format: password
-        campusTicket:
-          type: string
-          description: 可选：校园统一身份认证票据
+          title: Password
       required:
-      - credentialType
       - account
-    DeviceTokenRequest:
-      type: object
-      properties:
-        deviceId:
-          type: string
-        deviceCredential:
-          type: string
-          format: password
-      required:
-      - deviceId
-      - deviceCredential
+      - password
     UserCreateRequest:
       type: object
       properties:
         account:
           type: string
+          title: Account
         displayName:
           type: string
+          title: Displayname
         phone:
           type: string
+          title: Phone
+        initialPassword:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Initialpassword
         roles:
-          type: array
           items:
             type: string
-        initialPassword:
-          type: string
-          format: password
+          type: array
+          title: Roles
       required:
       - account
       - displayName
+      - phone
       - roles
     UserStatusRequest:
       type: object
       properties:
         status:
           type: string
-          enum:
-          - ACTIVE
-          - DISABLED
+          title: Status
         reason:
-          type: string
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
       required:
       - status
     UserRolesRequest:
       type: object
       properties:
         roles:
-          type: array
           items:
             type: string
+          type: array
+          title: Roles
       required:
       - roles
     ParcelRegisterRequest:
@@ -3362,18 +3170,24 @@ components:
       properties:
         waybillNo:
           type: string
+          title: Waybillno
         company:
-          type: string
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Company
         recipientId:
-          type: string
-          nullable: true
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Recipientid
         recipientPhone:
           type: string
+          title: Recipientphone
         sizeType:
           type: string
-          enum:
-          - SMALL
-          - LARGE
+          pattern: ^(SMALL|LARGE)$
+          title: Sizetype
       required:
       - waybillNo
       - recipientPhone
@@ -3383,6 +3197,7 @@ components:
       properties:
         locationId:
           type: string
+          title: Locationid
       required:
       - locationId
     MoveRequest:
@@ -3390,8 +3205,12 @@ components:
       properties:
         locationId:
           type: string
+          title: Locationid
         reason:
-          type: string
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
       required:
       - locationId
     CheckoutRequest:
@@ -3399,16 +3218,19 @@ components:
       properties:
         parcelId:
           type: string
+          title: Parcelid
         credentialType:
           type: string
-          enum:
-          - PERSONAL
-          - AUTHORIZATION
+          pattern: ^(PERSONAL|AUTHORIZATION)$
+          title: Credentialtype
         credential:
           type: string
+          title: Credential
         deviceId:
-          type: string
-          nullable: true
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Deviceid
       required:
       - parcelId
       - credentialType
@@ -3417,12 +3239,15 @@ components:
       type: object
       properties:
         proxyId:
-          type: string
-          nullable: true
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Proxyid
         validHours:
           type: integer
-          minimum: 1
-          maximum: 168
+          maximum: 168.0
+          minimum: 1.0
+          title: Validhours
       required:
       - validHours
     AppealCreateRequest:
@@ -3430,14 +3255,19 @@ components:
       properties:
         parcelId:
           type: string
+          title: Parcelid
         type:
           type: string
+          title: Type
         description:
           type: string
+          title: Description
         attachments:
-          type: array
           items:
             type: string
+          type: array
+          title: Attachments
+          default: []
       required:
       - parcelId
       - type
@@ -3447,22 +3277,29 @@ components:
       properties:
         conclusion:
           type: string
+          title: Conclusion
         measures:
-          type: string
-          nullable: true
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Measures
       required:
       - conclusion
     AppealCloseRequest:
       type: object
       properties:
         conclusion:
-          type: string
-          nullable: true
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Conclusion
+      required: []
     AppealRejectRequest:
       type: object
       properties:
         reason:
           type: string
+          title: Reason
       required:
       - reason
     ExceptionCreateRequest:
@@ -3470,25 +3307,31 @@ components:
       properties:
         parcelId:
           type: string
+          title: Parcelid
         appealTicketId:
-          type: string
-          nullable: true
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Appealticketid
         exceptionType:
           type: string
-          enum:
-          - WRONG_PICKUP
-          - MISSED_SCAN
-          - DAMAGED
-          - LOST
+          pattern: ^(WRONG_PICKUP|MISSED_SCAN|DAMAGED|LOST)$
+          title: Exceptiontype
         relatedCredential:
-          type: string
-          nullable: true
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Relatedcredential
         measures:
-          type: string
-          nullable: true
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Measures
         result:
-          type: string
-          nullable: true
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Result
       required:
       - parcelId
       - exceptionType
@@ -3496,15 +3339,10 @@ components:
       type: object
       properties:
         parcelIds:
-          type: array
           items:
             type: string
-        channel:
-          type: string
-          nullable: true
-        batchId:
-          type: string
-          nullable: true
+          type: array
+          title: Parcelids
       required:
       - parcelIds
     ReturnRequest:
@@ -3512,10 +3350,13 @@ components:
       properties:
         reason:
           type: string
+          title: Reason
         carrier:
           type: string
+          title: Carrier
         handoverNo:
           type: string
+          title: Handoverno
       required:
       - reason
       - carrier
@@ -3525,13 +3366,17 @@ components:
       properties:
         workDate:
           type: string
-          format: date
+          title: Workdate
         timeSlot:
           type: string
+          title: Timeslot
         staffId:
           type: string
+          minLength: 1
+          title: Staffid
         post:
           type: string
+          title: Post
       required:
       - workDate
       - timeSlot
@@ -3542,11 +3387,15 @@ components:
       properties:
         configValue:
           type: string
+          title: Configvalue
         valueType:
           type: string
+          title: Valuetype
         description:
-          type: string
-          nullable: true
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Description
       required:
       - configValue
       - valueType
@@ -3586,18 +3435,6 @@ components:
       - event
       - status
       - occurredAt
-    OfflineBatchRequest:
-      type: object
-      properties:
-        deviceId:
-          type: string
-        records:
-          type: array
-          items:
-            $ref: '#/components/schemas/OfflineBatchRecord'
-      required:
-      - deviceId
-      - records
     LoginResponse:
       type: object
       properties:
@@ -3990,48 +3827,6 @@ components:
           example: success
         data:
           $ref: '#/components/schemas/PickupInfo'
-        traceId:
-          type: string
-      required:
-      - success
-      - code
-      - message
-      - traceId
-    OfflineBatchResponse:
-      type: object
-      properties:
-        success:
-          type: boolean
-          example: true
-        code:
-          type: string
-          example: OK
-        message:
-          type: string
-          example: success
-        data:
-          $ref: '#/components/schemas/OfflineBatchResult'
-        traceId:
-          type: string
-      required:
-      - success
-      - code
-      - message
-      - traceId
-    KioskSnapshotResponse:
-      type: object
-      properties:
-        success:
-          type: boolean
-          example: true
-        code:
-          type: string
-          example: OK
-        message:
-          type: string
-          example: success
-        data:
-          $ref: '#/components/schemas/KioskSnapshot'
         traceId:
           type: string
       required:
