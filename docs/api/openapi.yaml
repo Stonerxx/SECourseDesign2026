@@ -1580,6 +1580,35 @@ paths:
           minimum: 1
           default: 20
           title: Size
+      - name: exceptionType
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - WRONG_PICKUP
+          - MISSED_SCAN
+          - DAMAGED
+          - LOST
+          title: Exceptiontype
+      - name: parcelId
+        in: query
+        required: false
+        schema:
+          type: string
+          title: Parcelid
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          title: From
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          title: To
       responses:
         '200':
           description: 成功
@@ -1637,6 +1666,97 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ExceptionCreateRequest'
+  /exceptions/export:
+    get:
+      tags:
+      - Exceptions
+      summary: 导出异常台账
+      operationId: exportExceptions
+      parameters:
+      - name: exceptionType
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - WRONG_PICKUP
+          - MISSED_SCAN
+          - DAMAGED
+          - LOST
+          title: Exceptiontype
+      - name: parcelId
+        in: query
+        required: false
+        schema:
+          type: string
+          title: Parcelid
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          title: From
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          title: To
+      responses:
+        '200':
+          description: CSV 文件
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /exceptions/{exceptionId}:
+    patch:
+      tags:
+      - Exceptions
+      summary: 更新异常处理结果
+      operationId: updateException
+      parameters:
+      - name: exceptionId
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Exceptionid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExceptionUpdateRequest'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExceptionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /overdue:
     get:
       tags:
@@ -2681,6 +2801,12 @@ components:
         failReason:
           type: string
           nullable: true
+        templateTitle:
+          type: string
+          description: 通知模板标题；模板不存在时回退为 templateCode
+        content:
+          type: string
+          description: 用模板参数渲染后的通知正文；模板不存在时回退为 templateCode
       required:
       - notificationId
       - recipientId
@@ -3335,6 +3461,19 @@ components:
       required:
       - parcelId
       - exceptionType
+    ExceptionUpdateRequest:
+      type: object
+      properties:
+        measures:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Measures
+        result:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Result
     OverdueRemindRequest:
       type: object
       properties:

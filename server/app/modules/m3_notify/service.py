@@ -36,7 +36,7 @@ ADAPTERS = {"inapp": InAppAdapter(), "sms-mock": MockSmsAdapter()}
 
 def emit(db: Session, parcel: models.Parcel | None, template_code: str, params: dict,
          recipient_id: str | None = None, channel: str = "inapp") -> models.Notification:
-    """业务事务内写发件箱记录（ADR-0005）；调用方在事务提交前调用。"""
+    """在发件箱中写入一条待发送通知，由调用方与业务状态一起提交。"""
     n = models.Notification(
         parcel_id=parcel.parcel_id if parcel else None,
         recipient_id=recipient_id or (parcel.recipient_id if parcel else None),
@@ -45,7 +45,6 @@ def emit(db: Session, parcel: models.Parcel | None, template_code: str, params: 
         status="PENDING",
     )
     db.add(n)
-    db.commit()
     return n
 
 
@@ -161,6 +160,20 @@ def station_load(db: Session) -> dict:
     return data
 
 
+def _notification_payload(n: models.Notification, template: models.NotificationTemplate | None) -> dict:
+    data = notification_to_dict(n)
+    if template is None:
+        data["templateTitle"] = n.template_code
+        data["content"] = n.template_code
+        return data
+    content = template.content
+    for key, value in data["params"].items():
+        content = content.replace("{{" + key + "}}", str(value))
+    data["templateTitle"] = template.title
+    data["content"] = content
+    return data
+
+
 def my_notifications(db: Session, user: models.SysUser, page: int, size: int) -> dict:
     cond = models.Notification.recipient_id == user.user_id
     total = db.execute(select(func.count()).select_from(models.Notification).where(cond)).scalar()
@@ -168,7 +181,14 @@ def my_notifications(db: Session, user: models.SysUser, page: int, size: int) ->
         select(models.Notification).where(cond).order_by(models.Notification.created_at.desc())
         .offset((page - 1) * size).limit(size)
     ).scalars().all()
-    return {"total": total, "items": [notification_to_dict(n) for n in rows], "page": page, "size": size}
+    codes = {n.template_code for n in rows}
+    templates = {}
+    if codes:
+        templates = {t.template_code: t for t in db.execute(
+            select(models.NotificationTemplate).where(models.NotificationTemplate.template_code.in_(codes))
+        ).scalars().all()}
+    return {"total": total, "items": [_notification_payload(n, templates.get(n.template_code)) for n in rows],
+            "page": page, "size": size}
 
 
 def retry_notification(db: Session, operator: models.SysUser, notification_id: str) -> dict:
@@ -185,4 +205,6 @@ def retry_notification(db: Session, operator: models.SysUser, notification_id: s
     audit(db, operator.user_id, None, "通知重试", "SUCCESS", object_type="notification", object_id=notification_id)
     dispatch_pending(db)
     db.refresh(n)
-    return notification_to_dict(n)
+    template = db.execute(select(models.NotificationTemplate)
+                          .where(models.NotificationTemplate.template_code == n.template_code)).scalar_one_or_none()
+    return _notification_payload(n, template)

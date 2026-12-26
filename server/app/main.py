@@ -26,9 +26,9 @@ logger = logging.getLogger(__name__)
 
 
 async def _worker(app: FastAPI):
-    """通知扫描重试（每 5s）+ 滞留判定与看板快照（每 60s），对应部署图工作进程（ADR-0005/0009）。"""
+    """通知扫描重试（每 5s）+ 滞留判定、临期提醒与看板快照（每 60s）。"""
     from .modules.m3_notify.service import dispatch_pending
-    from .modules.m6_ops.service import ensure_overdue, refresh_snapshot
+    from .modules.m6_ops.service import auto_remind_overdue, ensure_overdue, refresh_snapshot
     tick = 0
     while True:
         try:
@@ -38,6 +38,7 @@ async def _worker(app: FastAPI):
             if tick % 12 == 0:      # 每 60 秒
                 with app.state.session_factory() as db:
                     ensure_overdue(db)
+                    auto_remind_overdue(db)
                     refresh_snapshot(db, force=True)
         except Exception:
             logger.exception("background worker iteration failed")

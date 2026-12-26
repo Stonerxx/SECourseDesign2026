@@ -36,6 +36,28 @@ def test_batch_remind_with_frequency_limit(client, staff, stu1, db):
     assert any(n["templateCode"] == "overdue_remind" for n in notes)
 
 
+def test_auto_near_reminder_once_and_shares_frequency_limit(client, staff, stu1, db):
+    from app.modules.m6_ops.service import auto_remind_overdue
+    db.add(models.NotificationTemplate(template_code="overdue_near", channel="inapp", title="临期提醒",
+                                       content="您的包裹保管期将于 {{deadline}} 结束，请及时领取"))
+    p = intake(client, staff, "SF20261225123", "13700003333")
+    shelve(client, staff, p["parcelId"])
+    parcel = db.execute(select(models.Parcel).where(models.Parcel.parcel_id == p["parcelId"])).scalar_one()
+    parcel.storage_deadline = datetime.utcnow() + timedelta(hours=12)
+    db.commit()
+    other = intake(client, staff, "SF20261225124", "13700003333")
+    shelve(client, staff, other["parcelId"])
+    first = auto_remind_overdue(db)
+    assert first["sent"] == 1 and first["checked"] == 1
+    notes = client.get("/api/v1/notifications", headers=h(stu1)).json()["data"]["items"]
+    near = next(n for n in notes if n["templateCode"] == "overdue_near")
+    assert "保管期" in near["content"] and "{{" not in near["content"]
+    second = auto_remind_overdue(db)
+    assert second["sent"] == 0 and second["skipped"] == 1
+    manual = client.post("/api/v1/overdue/remind", json={"parcelIds": [p["parcelId"]]}, headers=h(staff))
+    assert manual.json()["data"]["results"][0]["code"] == "FREQ_LIMITED"
+
+
 def test_return_registers_terminal_state(client, staff, stu1, db):
     pid, code = _make_overdue(client, staff, stu1, "SF20261225122", db)
     r = client.post(f"/api/v1/parcels/{pid}/return",

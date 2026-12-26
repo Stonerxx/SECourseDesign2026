@@ -74,6 +74,7 @@ def seed(session):
         "parcel_shelved": ("inapp", "包裹已上架", "您的包裹已上架，取件码 {{pickupCode}}，库位 {{location}}，保管至 {{deadline}}"),
         "picked_by_proxy": ("inapp", "代取完成", "您的包裹已由 {{proxy}} 代取，时间 {{time}}"),
         "overdue_remind": ("sms-mock", "滞留催取", "您的包裹已滞留，请于 {{deadline}} 前取件"),
+        "overdue_near": ("inapp", "临期提醒", "您的包裹保管期将于 {{deadline}} 结束，请及时领取"),
         "parcel_returned": ("inapp", "退回通知", "您的包裹已退回（{{reason}}，承运方 {{carrier}}）"),
         "appeal_accepted": ("inapp", "申诉受理", "工单 {{ticketNo}} 已受理，处理人 {{staff}}"),
         "appeal_concluded": ("inapp", "申诉进展", "工单 {{ticketNo}} 处理结论：{{conclusion}}"),

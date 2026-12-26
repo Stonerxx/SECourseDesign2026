@@ -95,6 +95,11 @@ class ExceptionCreateRequest(CamelModel):
     result: str | None = None
 
 
+class ExceptionUpdateRequest(CamelModel):
+    measures: str | None = None
+    result: str | None = None
+
+
 # M6 滞留与看板
 class OverdueRemindRequest(CamelModel):
     parcel_ids: list[str]

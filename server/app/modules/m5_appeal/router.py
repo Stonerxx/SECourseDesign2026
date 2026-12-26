@@ -1,5 +1,5 @@
 """M5 异常与申诉 —— HTTP 层（契约：OpenAPI 3.5 节）。"""
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from ... import schemas
@@ -61,5 +61,25 @@ def create_exception(body: schemas.ExceptionCreateRequest,
 
 @router.get("/exceptions")
 def list_exceptions(page: int = Query(1, ge=1), size: int = Query(20, ge=1, le=100),
+                    exception_type: str | None = Query(None, alias="exceptionType"),
+                    parcel_id: str | None = Query(None, alias="parcelId"),
+                    from_: str | None = Query(None, alias="from"),
+                    to: str | None = Query(None),
                     _=Depends(require_role(ROLE_STAFF, ROLE_MANAGER)), db: Session = Depends(get_db)):
-    return ok(service.list_exceptions(db, page, size))
+    return ok(service.list_exceptions(db, page, size, exception_type, parcel_id, from_, to))
+
+
+@router.get("/exceptions/export")
+def export_exceptions(exception_type: str | None = Query(None, alias="exceptionType"),
+                      parcel_id: str | None = Query(None, alias="parcelId"),
+                      from_: str | None = Query(None, alias="from"), to: str | None = Query(None),
+                      _=Depends(require_role(ROLE_STAFF, ROLE_MANAGER)), db: Session = Depends(get_db)):
+    content = service.export_exceptions(db, _, exception_type, parcel_id, from_, to)
+    return Response(content=content, media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="exceptions.csv"'})
+
+
+@router.patch("/exceptions/{exception_id}")
+def update_exception(exception_id: str, body: schemas.ExceptionUpdateRequest,
+                     _=Depends(require_role(ROLE_STAFF, ROLE_MANAGER)), db: Session = Depends(get_db)):
+    return ok(service.update_exception(db, _, exception_id, body.measures, body.result), "异常处理结果已更新")
