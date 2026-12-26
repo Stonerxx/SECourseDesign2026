@@ -29,6 +29,7 @@ function toast(msg) {
 
 const STATUS_CN = { IN_TRANSIT: "在途", ARRIVED: "到件·待上架", SHELVED: "已上架", PICKED_UP: "已取件", OVERDUE: "滞留", RETURNED: "已退回" };
 const BADGE = { SHELVED: "green", ARRIVED: "orange", OVERDUE: "orange", PICKED_UP: "gray", RETURNED: "red", IN_TRANSIT: "" };
+const EX_TYPE_CN = { WRONG_PICKUP: "错取", MISSED_SCAN: "漏扫", DAMAGED: "破损", LOST: "丢失" };
 
 function parcelCard(p, withCode) {
   const code = withCode && p.pickupCode ? `<p>取件码：<span class="code">${esc(p.pickupCode)}</span></p>` : "";
@@ -198,7 +199,7 @@ async function doLookup() {
 /* ---------------- 员工/站长端 ---------------- */
 function showStaffTab(name) {
   $("staffTabs").querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
-  ["intake", "parcels", "checkout", "overdue", "appealManage", "managerOnly"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== name));
+  ["intake", "parcels", "checkout", "overdue", "appealManage", "exceptionLedger", "managerOnly"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== name));
 }
 
 async function refreshStaffTabs() {
@@ -240,6 +241,29 @@ async function refreshStaffTabs() {
       ${t.status === "TO_CONFIRM" ? `<button class="btn sm primary" onclick="doClose('${esc(t.ticketId)}')">关闭办结</button>` : ""}
       ${t.conclusion ? `<p>结论：${esc(t.conclusion)}</p>` : ""}
     </div>`).join("") || '<p class="muted">暂无申诉工单</p>';
+  /* 异常台账 */
+  const ex = await api("GET", "/exceptions?size=100");
+  const exRows = ex.data.items.map((e) => `<div class="list-item">
+      <span class="badge orange">${esc(EX_TYPE_CN[e.exceptionType] || e.exceptionType)}</span>
+      <h4>${esc(e.parcelId)}</h4>
+      <p>措施：${esc(e.measures || "-")} · 结果：${esc(e.result || "待处理")}</p>
+      ${e.result ? "" : `<input id="exres-${esc(e.exceptionId)}" placeholder="处理结果"><button class="btn sm primary" onclick="doUpdateException('${esc(e.exceptionId)}')">更新结果</button>`}
+      <p class="muted small">登记 ${esc((e.occurredAt || "").replace("T", " ").slice(0, 16))} · 经办人 ${esc(e.operatorId)}</p>
+    </div>`).join("") || '<p class="muted">暂无异常记录</p>';
+  $("tab-exceptionLedger").innerHTML = `
+    <h4>登记异常件</h4>
+    <label>包裹 ID<input id="exParcel" placeholder="从包裹查询中获取"></label>
+    <label>异常类型<select id="exType">
+      <option value="WRONG_PICKUP">错取</option><option value="MISSED_SCAN">漏扫</option>
+      <option value="DAMAGED">破损</option><option value="LOST">丢失</option></select></label>
+    <label>涉及凭证<input id="exCredential" placeholder="取件码/授权单号，可留空"></label>
+    <label>处理措施<input id="exMeasures" placeholder="如：调监控定位"></label>
+    <label>处理结果<input id="exResult" placeholder="找回/赔偿/退回，可稍后补录"></label>
+    <div class="btn-row"><button class="btn primary" onclick="doCreateException()">登记</button>
+    <button class="btn" onclick="refreshExceptionTab()">刷新</button>
+    <button class="btn" onclick="downloadExceptions()">导出 CSV</button></div>
+    <div id="exCreateMsg"></div>
+    <h4>异常台账</h4><div id="exceptionList">${exRows}</div>`;
   /* 站长 */
   if (me.roles.includes("manager")) {
     const dm = await api("GET", "/dashboard/metrics");
@@ -334,6 +358,42 @@ async function doReturn() {
     await api("POST", `/parcels/${ids[0]}/return`, { reason: "超期未取", carrier: "中通", handoverNo: "H" + Date.now() });
     toast("退回已登记"); refreshOverdue();
   } catch (e) { toast(e.message); }
+}
+
+async function refreshExceptionTab() { await refreshStaffTabs(); showStaffTab("exceptionLedger"); }
+
+async function doCreateException() {
+  try {
+    const r = await api("POST", "/exceptions", {
+      parcelId: $("exParcel").value.trim(), exceptionType: $("exType").value,
+      relatedCredential: $("exCredential").value.trim() || null,
+      measures: $("exMeasures").value.trim() || null, result: $("exResult").value.trim() || null,
+    });
+    toast(`异常已登记：${r.data.exceptionId}`);
+    refreshExceptionTab();
+  } catch (e) { $("exCreateMsg").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+
+async function doUpdateException(id) {
+  const value = $(`exres-${id}`).value.trim();
+  if (!value) return toast("请先填写处理结果");
+  try {
+    await api("PATCH", `/exceptions/${encodeURIComponent(id)}`, { result: value });
+    toast("处理结果已更新");
+    refreshExceptionTab();
+  } catch (e) { toast(e.message); }
+}
+
+async function downloadExceptions() {
+  const res = await fetch(`${API}/exceptions/export`, { headers: { Authorization: "Bearer " + token } });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    return toast(data.message || "导出失败");
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url; a.download = "exceptions.csv"; a.click();
+  URL.revokeObjectURL(url);
 }
 
 async function doAccept(id) { await api("POST", `/appeals/${id}/accept`); toast("已受理"); refreshStaffTabs(); showStaffTab("appealManage"); }
