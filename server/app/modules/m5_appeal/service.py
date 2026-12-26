@@ -1,4 +1,4 @@
-"""M5 异常与申诉：工单创建/流转/审批、异常台账（《详细设计》3.5；EV-06 工单状态机）。"""
+"""申诉工单和异常台账。"""
 import json
 from datetime import datetime
 
@@ -26,7 +26,7 @@ def create(db: Session, user: models.SysUser, parcel_id: str, type_: str,
         raise BizError("PARCEL_NOT_FOUND", "包裹不存在", 404)
     if p.recipient_id != user.user_id:
         raise BizError("OWNERSHIP_MISMATCH", "只能为本人包裹发起申诉", 403)
-    # BR-14：处理中的包裹不重复创建
+    # 同一包裹已有处理中的工单时不再新建
     dup = db.execute(
         select(models.AppealTicket).where(
             models.AppealTicket.parcel_id == parcel_id,
@@ -105,7 +105,7 @@ def close(db: Session, staff: models.SysUser, ticket_id: str, conclusion: str | 
         raise BizError("STATUS_CONFLICT", f"工单状态为 {t.status}，不可关闭", 409)
     if conclusion:
         t.conclusion = conclusion
-    if not t.conclusion:                    # BR-15：关闭必须有结论与处理人
+    if not t.conclusion:                    # 关闭工单必须有结论
         raise BizError("CONCLUSION_REQUIRED", "关闭工单必须填写结论", 400)
     t.status = "CLOSED"
     t.assignee_id = t.assignee_id or staff.user_id

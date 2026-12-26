@@ -1,4 +1,4 @@
-"""M2 入库与库位：入库登记、查重、取件码、库位推荐、上架、移位（《详细设计》3.2、4.1、4.2）。"""
+"""包裹入库、上架和移位。"""
 from datetime import datetime, timedelta
 
 from sqlalchemy import func, or_, select, true
@@ -8,8 +8,8 @@ from ... import models, security
 from ...audit import BizError, audit
 from ...config import DEFAULT_CONFIGS
 from ...deps import get_roles
-from ...serializers import location_to_dict, parcel_to_dict
 from ...models import IN_STOCK_STATUSES, to_iso
+from ...serializers import location_to_dict, parcel_to_dict
 from ..m3_notify.service import emit
 from ..m7_config.service import get_config_value
 
@@ -29,8 +29,7 @@ def _get_parcel(db: Session, parcel_id: str) -> models.Parcel:
 
 
 def _find_or_create_recipient(db: Session, phone: str) -> models.SysUser:
-    """按手机号找学生账号（账号==手机号 或 手机号密文匹配——加密确定性支持等值查找），
-    没有则随首次入库自动开通（演示约定默认口令，见 config.DEFAULT_CONFIGS）。"""
+    """按手机号找收件人账号；找不到就自动开一个学生账号。"""
     u = db.execute(
         select(models.SysUser).where(
             (models.SysUser.account == phone) | (models.SysUser.phone_enc == security.enc_phone(phone)))
@@ -82,7 +81,7 @@ def register(db: Session, operator: models.SysUser, waybill_no: str, company: st
 
 
 def recommend_locations(db: Session, size_type: str) -> list[dict]:
-    """库位推荐（《详细设计》4.2）：同类型、可用、占用少的优先，返回前 3 个。"""
+    """返回占用最少的 3 个可用库位。"""
     want = "BULKY" if size_type == "LARGE" else "SHELF"
     rows = db.execute(
         select(models.Location)
@@ -106,7 +105,7 @@ def shelve(db: Session, operator: models.SysUser, parcel_id: str, location_id: s
         raise BizError("LOCATION_FULL", f"库位 {loc.location_code} 已满", 409)
     now = datetime.utcnow()
     period_h = int(get_config_value(db, "storage.period_hours", DEFAULT_CONFIGS["storage.period_hours"]))
-    # 取件码：库位码 + 4 位随机数字，全局唯一（《详细设计》4.1）
+    # 取件码要全局唯一，冲突时重试几次
     code = None
     for _ in range(10):
         candidate = security.generate_pickup_code(loc.location_code)
@@ -124,7 +123,7 @@ def shelve(db: Session, operator: models.SysUser, parcel_id: str, location_id: s
     db.add(models.LocationChange(parcel_id=p.parcel_id, to_location_id=loc.location_id,
                                  change_type="SHELVE", operator_id=operator.user_id, changed_at=now))
     db.commit()
-    # BR-03 上架后才通知；BR-12 通知失败不回滚上架（发件箱在事务后由工作进程发送，ADR-0005）
+    # 上架成功后再写通知，通知由后台任务发送
     emit(db, p, "parcel_shelved",
          {"pickupCode": code, "location": loc.location_code, "deadline": to_iso(p.storage_deadline)},
          recipient_id=p.recipient_id)

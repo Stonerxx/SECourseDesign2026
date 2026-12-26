@@ -1,4 +1,4 @@
-"""M5 异常与申诉 —— HTTP 层（契约：OpenAPI 3.5 节）。"""
+"""申诉与异常台账接口。"""
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 

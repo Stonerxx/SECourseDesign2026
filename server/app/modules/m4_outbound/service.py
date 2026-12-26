@@ -1,4 +1,4 @@
-"""M4 出库与代取：核销（归属校验/幂等/剩余件数）、代取授权（《详细设计》3.4、4.3、4.4）。"""
+"""出库核销和代取授权。"""
 from datetime import datetime, timedelta
 
 from sqlalchemy import func, select
@@ -7,10 +7,9 @@ from sqlalchemy.orm import Session
 from ... import models, security
 from ...audit import BizError, audit
 from ...deps import get_roles
-from ...serializers import authorization_to_dict, parcel_to_dict
 from ...models import IN_STOCK_STATUSES, to_iso
+from ...serializers import authorization_to_dict
 from ..m3_notify.service import emit
-from ..m7_config.service import get_config_value
 
 
 def _get_parcel(db: Session, parcel_id: str) -> models.Parcel:
@@ -29,8 +28,8 @@ def _remaining_count(db: Session, recipient_id: str) -> int:
 
 def checkout(db: Session, user: models.SysUser, parcel_id: str, credential_type: str,
              credential: str, idempotency_key: str, device_id: str | None) -> tuple[dict, bool]:
-    """幂等核销（《详细设计》4.3）：重复提交返回首次结果；并发仅一次成功（唯一约束兜底）。"""
-    # 1. 幂等键命中 → 返回首次结果
+    """幂等核销。重复提交返回第一次的结果，并发时也只能成功一次。"""
+    # 幂等键命中
     existing = db.execute(
         select(models.OutboundRecord).where(models.OutboundRecord.idempotency_key == idempotency_key)
     ).scalar_one_or_none()
@@ -81,7 +80,7 @@ def checkout(db: Session, user: models.SysUser, parcel_id: str, credential_type:
     if parcel.status not in ("SHELVED", "OVERDUE"):
         raise BizError("STATUS_CONFLICT", f"包裹状态为 {parcel.status}，不可核销", 409)
 
-    # 2. 核销事务：状态迁移 + 出库记录 + 授权置已使用 + 幂等键唯一索引兜底
+    # 状态、出库记录和授权状态在同一事务内提交
     now = datetime.utcnow()
     try:
         outbound = models.OutboundRecord(
@@ -114,7 +113,7 @@ def checkout(db: Session, user: models.SysUser, parcel_id: str, credential_type:
             return data, True
         raise BizError("CHECKOUT_CONFLICT", "核销冲突，请重试", 409)
 
-    # 3. 事务后通知（BR-12：失败不回滚核销）
+    # 通知失败不能影响已完成的核销
     if authorization:
         emit(db, parcel, "picked_by_proxy",
              {"proxy": user.display_name, "time": to_iso(now)},
@@ -127,8 +126,6 @@ def checkout(db: Session, user: models.SysUser, parcel_id: str, credential_type:
             "remainingCount": remaining, "message": message}
     return data, False
 
-
-# ---------------------------------------------------------------- 代取授权（US-05/06/14/15、NFR-03）
 
 def authorize(db: Session, user: models.SysUser, parcel_id: str, proxy_id: str | None, valid_hours: int) -> dict:
     parcel = _get_parcel(db, parcel_id)
@@ -149,7 +146,7 @@ def authorize(db: Session, user: models.SysUser, parcel_id: str, proxy_id: str |
             ).scalar_one_or_none()
         if proxy is None:
             raise BizError("PROXY_NOT_FOUND", "代取人账号不存在", 404)
-    # BR-06：同一包裹同一时刻至多一条有效授权
+    # 同一包裹同时只能有一个有效授权
     dup = db.execute(
         select(models.PickupAuthorization)
         .where(models.PickupAuthorization.parcel_id == parcel_id,
@@ -172,7 +169,7 @@ def authorize(db: Session, user: models.SysUser, parcel_id: str, proxy_id: str |
     audit(db, user.user_id, ",".join(roles), "授权", "SUCCESS", object_type="pickup_authorization",
           object_id=auth.authorization_id, detail=f"包裹 {parcel_id}，有效期 {valid_hours}h")
     data = authorization_to_dict(auth)
-    data["code"] = code          # 明文动态码只展示一次（《详细设计》4.4）
+    data["code"] = code          # 明文只返回这一次
     return data
 
 
@@ -207,7 +204,7 @@ def get_authorization(db: Session, authorization_id: str, viewer: models.SysUser
 
 
 def pickup_info(db: Session, authorization_id: str, viewer: models.SysUser) -> dict:
-    """代取最小信息展示（US-15）：过期/撤销不显示任何包裹信息。"""
+    """代取人看到的包裹信息；授权失效时不返回内容。"""
     auth = db.execute(select(models.PickupAuthorization)
                       .where(models.PickupAuthorization.authorization_id == authorization_id)).scalar_one_or_none()
     if auth is None:

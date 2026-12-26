@@ -1,4 +1,4 @@
-"""数据库引擎与会话（SQLAlchemy 2.0；SQLite 开发/演示，MySQL 生产预留，ADR-0003）。"""
+"""数据库引擎和会话工厂。"""
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from sqlalchemy.pool import StaticPool

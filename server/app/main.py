@@ -1,4 +1,4 @@
-"""应用装配：路由注册、统一响应、异常处理、后台工作进程（《详细设计》2.1）。"""
+"""FastAPI 应用装配、异常处理和后台任务。"""
 import asyncio
 import contextlib
 import logging
@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 
 async def _worker(app: FastAPI):
-    """通知扫描重试（每 5s）+ 滞留判定与看板快照（每 60s），对应部署图工作进程（ADR-0005/0009）。"""
+    """通知重试（每 5 秒）以及滞留判定和看板快照（每 60 秒）。"""
     from .modules.m3_notify.service import dispatch_pending
     from .modules.m6_ops.service import ensure_overdue, refresh_snapshot
     tick = 0

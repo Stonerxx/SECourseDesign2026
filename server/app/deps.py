@@ -1,4 +1,4 @@
-"""认证与角色依赖（ADR-0004：Bearer JWT + RBAC 四角色；停用即时失效）。"""
+"""请求认证和角色权限检查。"""
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
@@ -35,7 +35,7 @@ def _resolve_user(request: Request, db: Session, cred: HTTPAuthorizationCredenti
     except Exception:
         raise HTTPException(status_code=401, detail="TOKEN_INVALID")
     user = db.execute(select(models.SysUser).where(models.SysUser.user_id == payload["sub"])).scalar_one_or_none()
-    if user is None or user.status != "ACTIVE":      # 停用即时失效（ADR-0004）
+    if user is None or user.status != "ACTIVE":      # 停用后立即拒绝
         raise HTTPException(status_code=401, detail="ACCOUNT_DISABLED")
     if payload.get("tv") != user.token_version:      # 注销/重置口令后旧令牌失效
         raise HTTPException(status_code=401, detail="TOKEN_INVALID")

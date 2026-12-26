@@ -1,4 +1,4 @@
-"""实体 → camelCase 响应字典（契约字段与 docs/api/openapi.yaml 一致）。"""
+"""将数据库对象转换为接口返回的字典。"""
 import json
 
 from . import models, security
@@ -38,7 +38,7 @@ def location_to_dict(loc: models.Location) -> dict:
 
 
 def _location_hint(loc: models.Location, parcel: models.Parcel) -> str:
-    """取件指引：大件给暂存区指引（US-03），小件给层内号段指引（US-04）。"""
+    """生成取件位置提示。"""
     if loc.location_type == "BULKY":
         return f"大件区·地面暂存（{loc.location_code}）"
     hint = f"{loc.zone}区-{loc.shelf}架-{loc.layer}层"
@@ -62,7 +62,7 @@ def parcel_to_dict(p: models.Parcel, loc: models.Location | None, viewer_id: str
         "recipientPhoneMasked": security.mask_phone(security.dec_phone(p.recipient_phone_enc)),
         "sizeType": p.size_type,
         "status": p.status,
-        "pickupCode": code if p.status in ("SHELVED", "OVERDUE") else None,  # BR-03：未上架不展示
+        "pickupCode": code if p.status in ("SHELVED", "OVERDUE") else None,  # 未上架不返回取件码
         "currentLocationId": p.current_location_id,
         "locationCode": loc.location_code if loc else None,
         "locationHint": _location_hint(loc, p) if loc and p.status in ("SHELVED", "OVERDUE") else None,

@@ -1,4 +1,4 @@
-"""请求 DTO（camelCase 别名，与 docs/api/openapi.yaml 契约一致；ADR-0002）。"""
+"""接口请求模型。"""
 from pydantic import BaseModel, ConfigDict, Field
 
 

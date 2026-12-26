@@ -1,4 +1,4 @@
-"""M3 查询与通知 —— HTTP 层（契约：OpenAPI 3.3 节）。"""
+"""查询与通知接口。"""
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 

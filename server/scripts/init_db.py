@@ -1,11 +1,11 @@
-"""初始化数据库：建表 + 种子（角色/账号/库位/配置/通知模板）。部署步骤见 docs/design/部署图.md 3 节。"""
+"""初始化数据库并写入种子数据。"""
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app import config, models, security  # noqa: E402
-from app.db import Base, make_engine, make_session_factory  # noqa: E402
+from app import config, models, security
+from app.db import Base, make_engine, make_session_factory
 
 os.makedirs(config.DATA_DIR, exist_ok=True)
 
@@ -61,7 +61,7 @@ def seed(session):
         session.commit()
         print("库位已种子：A/B 区货架 15 层 + 大件暂存位 3 + 滞留区 1")
 
-    # 系统配置（键见《数据库设计》4.6.3）
+    # 系统配置
     for key, value in config.DEFAULT_CONFIGS.items():
         if not session.execute(select(models.SystemConfig).where(models.SystemConfig.config_key == key)).scalar_one_or_none():
             session.add(models.SystemConfig(config_key=key, config_value=value,

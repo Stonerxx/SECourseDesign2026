@@ -1,4 +1,4 @@
-"""业务错误与审计工具（ADR-0007：只追加、与业务事务解耦但补偿记录）。"""
+"""业务异常与审计日志写入。"""
 import logging
 
 from . import models
@@ -7,7 +7,7 @@ logger = logging.getLogger(__name__)
 
 
 class BizError(Exception):
-    """业务异常：语义化 HTTP 状态码 + 业务错误码（接口文档 1.3）。"""
+    """带 HTTP 状态码和错误码的业务异常。"""
 
     def __init__(self, code: str, message: str, http_status: int = 400):
         super().__init__(message)
@@ -18,7 +18,7 @@ class BizError(Exception):
 
 def audit(session, actor_id, actor_role, action, result="SUCCESS",
           object_type=None, object_id=None, detail=None, ip=None, trace_id=None):
-    """写审计（只追加）。审计写入失败不回滚业务（ADR-0007），由调用方决定是否告警。"""
+    """写一条审计记录；写入失败时记录日志，但不向业务层抛出。"""
     try:
         session.add(models.AuditLog(
             actor_id=actor_id, actor_role=actor_role, action=action,

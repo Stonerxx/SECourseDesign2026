@@ -1,4 +1,4 @@
-"""统一响应封装与追踪（接口文档 1.3：success/code/message/data/traceId）。"""
+"""统一响应结构与请求追踪号。"""
 import contextvars
 import uuid
 

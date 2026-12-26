@@ -1,13 +1,13 @@
-"""演示数据：入库上架几件包裹并触发通知，便于答辩演示（可选）。"""
+"""写入几件演示包裹并发送通知。"""
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app import config, models  # noqa: E402
-from app.db import Base, make_engine, make_session_factory  # noqa: E402
-from app.modules.m2_intake import service as m2  # noqa: E402
-from app.modules.m3_notify.service import dispatch_pending  # noqa: E402
+from app import config, models
+from app.db import Base, make_engine, make_session_factory
+from app.modules.m2_intake import service as m2
+from app.modules.m3_notify.service import dispatch_pending
 
 os.makedirs(config.DATA_DIR, exist_ok=True)
 
@@ -19,8 +19,6 @@ def main():
     with factory() as db:
         from sqlalchemy import select
         staff = db.execute(select(models.SysUser).where(models.SysUser.account == "staff01")).scalar_one()
-        manager = db.execute(select(models.SysUser).where(models.SysUser.account == "manager01")).scalar_one()
-        student = db.execute(select(models.SysUser).where(models.SysUser.account == "stu20260001")).scalar_one()
 
         demos = [
             ("SF20261225001", "顺丰", "13700003333", "SMALL"),
