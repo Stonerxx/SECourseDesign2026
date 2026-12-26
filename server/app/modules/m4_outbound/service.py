@@ -101,8 +101,9 @@ def checkout(db: Session, user: models.SysUser, parcel_id: str, credential_type:
             if loc and loc.occupancy > 0:
                 loc.occupancy -= 1
         if authorization:
+            proxy = db.get(models.SysUser, authorization.proxy_id) if authorization.proxy_id else None
             emit(db, parcel, "picked_by_proxy",
-                 {"proxy": user.display_name, "time": to_iso(now)},
+                 {"proxy": proxy.display_name if proxy else user.display_name, "time": to_iso(now)},
                  recipient_id=parcel.recipient_id)
         db.commit()
     except Exception:

@@ -2681,6 +2681,12 @@ components:
         failReason:
           type: string
           nullable: true
+        templateTitle:
+          type: string
+          description: 通知模板标题；模板不存在时回退为 templateCode
+        content:
+          type: string
+          description: 用模板参数渲染后的通知正文；模板不存在时回退为 templateCode
       required:
       - notificationId
       - recipientId

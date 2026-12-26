@@ -96,7 +96,7 @@ async function refreshStudentTabs() {
     : `<p class="muted">暂无包裹</p>`;
   const n = await api("GET", "/notifications");
   $("tab-notifications").innerHTML = n.data.items.length
-    ? n.data.items.map((x) => `<div class="list-item"><span class="badge ${x.status === "DELIVERED" ? "green" : x.status === "UNDELIVERED" ? "red" : "orange"}">${esc(x.status)}</span><h4>${esc(x.templateCode)}</h4><p class="muted small">${esc((x.deliveredAt || x.sendAt || "").replace("T", " ").slice(0, 16))}</p></div>`).join("")
+    ? n.data.items.map((x) => `<div class="list-item"><span class="badge ${x.status === "DELIVERED" ? "green" : x.status === "UNDELIVERED" ? "red" : "orange"}">${esc(x.status)}</span><h4>${esc(x.templateTitle || x.templateCode)}</h4>${x.content && x.content !== x.templateCode ? `<p>${esc(x.content)}</p>` : ""}<p class="muted small">${esc((x.deliveredAt || x.sendAt || "").replace("T", " ").slice(0, 16))}</p></div>`).join("")
     : `<p class="muted">暂无通知</p>`;
   const ap = await api("GET", "/appeals");
   $("tab-appeals").innerHTML = ap.data.items.length
