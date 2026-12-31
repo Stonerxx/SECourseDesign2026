@@ -869,6 +869,7 @@ paths:
       tags:
       - Queries
       summary: 当前站点负载快照
+      description: 仅使用最近一分钟内的独立人流采样。排队人数超过站长看板的排队阈值时提示错峰，缺少有效数据时不推断人数。
       operationId: stationLoad
       responses:
         '200':
@@ -3043,11 +3044,19 @@ components:
           nullable: true
         source:
           type: string
+          description: manual 为站长现场登记，auto 为自动采样，unavailable 为暂无有效采样
+        level:
+          type: string
+          enum: [空闲, 一般, 繁忙, 暂无数据]
+        hint:
+          type: string
+          description: 仅繁忙时返回“建议错峰取件”
       required:
       - snapshotAt
       - onSiteCount
       - queueEstimate
       - source
+      - level
     RemainingCount:
       type: object
       properties:

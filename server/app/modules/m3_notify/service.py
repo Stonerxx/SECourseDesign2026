@@ -11,7 +11,7 @@ from ...config import DEFAULT_CONFIGS
 from ...deps import get_roles
 from ...serializers import location_to_dict, notification_to_dict, parcel_to_dict
 from ...models import to_iso
-from ..m7_config.service import get_config_value
+from ..m7_config.service import get_config_value, read_positive_int
 
 # ---------------------------------------------------------------- 通知适配器（ADR-0008）
 
@@ -150,9 +150,9 @@ def latest_queue(db: Session, now: datetime):
     # 仅采信最近一分钟的独立人流采样，排除旧版把在库量当排队人数的运营快照。
     snap = models.StationLoadSnapshot
     return db.scalar(select(snap).where(
-        snap.in_stock_count.is_(None), snap.snapshot_at <= now,
+        snap.in_stock_count.is_(None), snap.source != "dashboard", snap.snapshot_at <= now,
         snap.snapshot_at > now - timedelta(minutes=1), snap.queue_estimate >= 0,
-    ).order_by(snap.snapshot_at.desc()).limit(1))
+    ).order_by(snap.snapshot_at.desc(), snap.created_at.desc()).limit(1))
 
 
 def station_load(db: Session) -> dict:
@@ -161,11 +161,14 @@ def station_load(db: Session) -> dict:
         return {"snapshotAt": None, "onSiteCount": None, "queueEstimate": None,
                 "source": "unavailable", "level": "暂无数据"}
     q = snap.queue_estimate
-    level = "繁忙" if q >= 15 else ("一般" if q >= 5 else "空闲")
+    # 与站长看板按同一阈值判定，排队人数等于上限时不预警。
+    limit = read_positive_int(db, "dashboard.queue_threshold")
+    normal_from = min(read_positive_int(db, "station.normal_from"), limit)
+    level = "繁忙" if q > limit else ("一般" if q >= normal_from else "空闲")
     data = {"snapshotAt": to_iso(snap.snapshot_at), "onSiteCount": None if snap.source == "manual" else snap.on_site_count,
             "queueEstimate": q, "source": snap.source, "level": level}
-    if level != "空闲":
-        data["hint"] = "建议错峰取件"    # US-12
+    if level == "繁忙":
+        data["hint"] = "建议错峰取件"
     return data
 
 
