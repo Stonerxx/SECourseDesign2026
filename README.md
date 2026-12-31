@@ -17,6 +17,8 @@
 
 ## 🚀 运行说明（clone 即跑）
 
+首次运行请安装更新后的依赖。已有旧版 SQLite 数据时请先阅读 [P0 验收和迁移说明](docs/test/P0验收与脱敏核查.md)，避免直接在旧库上初始化。下列步骤适用于本机开发，生产密钥和 HTTPS 见 [部署说明](docs/process/部署说明.md)。
+
 ```bash
 cd server
 pip install -r requirements.txt

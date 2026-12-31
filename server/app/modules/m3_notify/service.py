@@ -71,7 +71,7 @@ def dispatch_pending(db: Session) -> dict:
             n.send_at = datetime.utcnow()
             if n.retry_count >= retry_max:
                 n.status = "UNDELIVERED"
-                n.fail_reason = f"{type(exc).__name__}: {exc}"[:250]
+                n.fail_reason = f"通知渠道发送失败（{type(exc).__name__}）"
             else:
                 n.status = "RETRIED"
             failed += 1
@@ -207,4 +207,8 @@ def retry_notification(db: Session, operator: models.SysUser, notification_id: s
     db.refresh(n)
     template = db.execute(select(models.NotificationTemplate)
                           .where(models.NotificationTemplate.template_code == n.template_code)).scalar_one_or_none()
-    return _notification_payload(n, template)
+    data = _notification_payload(n, template)
+    # 重试由员工触发，只返回发送状态，避免转交收件人的通知正文。
+    data["params"] = {}
+    data["content"] = None
+    return data

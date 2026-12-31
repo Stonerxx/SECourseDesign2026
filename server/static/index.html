@@ -24,7 +24,6 @@
       <label>口令<input id="loginPassword" type="password" placeholder="口令"></label>
       <button class="btn primary" onclick="doLogin()">登录</button>
       <p id="loginMsg" class="err"></p>
-      <p class="muted small">演示账号：stu20260001/stu123 · staff01/staff123 · manager01/manager123</p>
     </section>
 
     <!-- 学生端 -->
@@ -56,7 +55,7 @@
       <nav class="tabs" id="staffTabs">
         <button data-tab="intake" class="active">入库上架</button>
         <button data-tab="parcels">包裹查询</button>
-        <button data-tab="checkout">出库核销</button>
+        <button data-tab="staffCheckout">出库核销</button>
         <button data-tab="overdue">滞留管理</button>
         <button data-tab="appealManage">申诉处理</button>
         <button data-tab="exceptionLedger">异常台账</button>
@@ -64,7 +63,7 @@
       </nav>
       <div id="tab-intake" class="tab"></div>
       <div id="tab-parcels" class="tab hidden"></div>
-      <div id="tab-checkout" class="tab hidden"></div>
+      <div id="tab-staffCheckout" class="tab hidden"></div>
       <div id="tab-overdue" class="tab hidden"></div>
       <div id="tab-appealManage" class="tab hidden"></div>
       <div id="tab-exceptionLedger" class="tab hidden"></div>

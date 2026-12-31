@@ -8,8 +8,9 @@ from ... import models, security
 from ...audit import BizError, audit
 from ...config import DEFAULT_CONFIGS
 from ...deps import get_roles
-from ...serializers import location_to_dict, parcel_to_dict
+from ...serializers import location_hint, location_to_dict, parcel_to_dict
 from ...models import IN_STOCK_STATUSES, to_iso
+from ..m1_account.service import initial_password_hash
 from ..m3_notify.service import emit
 from ..m7_config.service import get_config_value
 
@@ -29,16 +30,18 @@ def _get_parcel(db: Session, parcel_id: str) -> models.Parcel:
 
 
 def _find_or_create_recipient(db: Session, phone: str) -> models.SysUser:
-    """按手机号找学生账号（账号==手机号 或 手机号密文匹配——加密确定性支持等值查找），
-    没有则随首次入库自动开通（演示约定默认口令，见 config.DEFAULT_CONFIGS）。"""
-    u = db.execute(
-        select(models.SysUser).where(
-            (models.SysUser.account == phone) | (models.SysUser.phone_enc == security.enc_phone(phone)))
-    ).scalar_one_or_none()
+    """按已登记的手机号匹配收件人，
+    没有则随首次入库自动开通（初始口令由部署环境提供）。"""
+    matches = db.scalars(select(models.SysUser).where(models.SysUser.phone_enc == security.enc_phone(phone))
+                         .limit(2)).all()
+    if len(matches) > 1:
+        raise BizError("RECIPIENT_AMBIGUOUS", "手机号关联多个账号，请核实收件人", 409)
+    u = matches[0] if matches else None
     if u is None:
-        default_pwd = get_config_value(db, "demo.default_password", DEFAULT_CONFIGS["demo.default_password"])
-        u = models.SysUser(account=phone, display_name=phone, phone_enc=security.enc_phone(phone),
-                           password_hash=security.hash_password(default_pwd))
+        if db.scalar(select(models.SysUser.user_id).where(models.SysUser.account == phone)):
+            raise BizError("RECIPIENT_MISMATCH", "手机号与已有账号不符，请核实收件人", 409)
+        u = models.SysUser(account=phone, display_name=security.mask_phone(phone), phone_enc=security.enc_phone(phone),
+                           password_hash=initial_password_hash())
         db.add(u)
         db.flush()
         role = db.execute(select(models.SysRole).where(models.SysRole.role_code == "student")).scalar_one()
@@ -68,6 +71,8 @@ def register(db: Session, operator: models.SysUser, waybill_no: str, company: st
         recipient = db.get(models.SysUser, recipient_id)
         if recipient is None:
             raise BizError("RECIPIENT_NOT_FOUND", "收件人账号不存在", 404)
+        if recipient.phone_enc != security.enc_phone(recipient_phone):
+            raise BizError("RECIPIENT_MISMATCH", "收件人账号与手机号不符", 409)
     else:
         recipient = _find_or_create_recipient(db, recipient_phone)
     p = models.Parcel(waybill_no=waybill_no, company=company, recipient_id=recipient.user_id,
@@ -76,14 +81,23 @@ def register(db: Session, operator: models.SysUser, waybill_no: str, company: st
     db.add(p)
     db.commit()
     audit(db, operator.user_id, None, "入库", "SUCCESS", object_type="parcel", object_id=p.parcel_id,
-          detail=f"运单 {waybill_no}（{size_type}）")
+          detail=f"包裹类型 {size_type}")
     loc = db.get(models.Location, p.current_location_id) if p.current_location_id else None
     return parcel_to_dict(p, loc, show_full_code=True)
 
 
+def _location_type(size_type: str) -> str:
+    return "BULKY" if size_type == "LARGE" else "SHELF"
+
+
+def _check_location_type(parcel: models.Parcel, loc: models.Location):
+    if loc.location_type != _location_type(parcel.size_type):
+        raise BizError("LOCATION_TYPE_MISMATCH", "库位类型不符，大件请选择地面暂存位，小件请选择货架层位", 409)
+
+
 def recommend_locations(db: Session, size_type: str) -> list[dict]:
     """库位推荐（《详细设计》4.2）：同类型、可用、占用少的优先，返回前 3 个。"""
-    want = "BULKY" if size_type == "LARGE" else "SHELF"
+    want = _location_type(size_type)
     rows = db.execute(
         select(models.Location)
         .where(models.Location.location_type == want,
@@ -100,6 +114,7 @@ def shelve(db: Session, operator: models.SysUser, parcel_id: str, location_id: s
     if p.status != "ARRIVED":
         raise BizError("STATUS_CONFLICT", f"包裹状态为 {p.status}，不可上架", 409)
     loc = _get_location(db, location_id)
+    _check_location_type(p, loc)
     if loc.status != "ACTIVE":
         raise BizError("LOCATION_UNAVAILABLE", f"库位 {loc.location_code} 不可用", 409)
     if loc.occupancy >= loc.capacity:
@@ -125,11 +140,11 @@ def shelve(db: Session, operator: models.SysUser, parcel_id: str, location_id: s
                                  change_type="SHELVE", operator_id=operator.user_id, changed_at=now))
     # BR-03 上架后才通知；通知记录与上架状态同事务提交，实际发送由工作进程负责
     emit(db, p, "parcel_shelved",
-         {"pickupCode": code, "location": loc.location_code, "deadline": to_iso(p.storage_deadline)},
+         {"pickupCode": code, "location": location_hint(loc), "deadline": to_iso(p.storage_deadline)},
          recipient_id=p.recipient_id)
     db.commit()
     audit(db, operator.user_id, None, "上架", "SUCCESS", object_type="parcel", object_id=p.parcel_id,
-          detail=f"库位 {loc.location_code}，取件码 {code}")
+          detail=f"库位 {loc.location_code}")
     return parcel_to_dict(p, loc, show_full_code=True)
 
 
@@ -138,6 +153,8 @@ def move(db: Session, operator: models.SysUser, parcel_id: str, location_id: str
     if p.status not in ("SHELVED", "OVERDUE"):
         raise BizError("STATUS_CONFLICT", f"包裹状态为 {p.status}，不可移位", 409)
     new_loc = _get_location(db, location_id)
+    if new_loc.location_type != "HOLD":
+        _check_location_type(p, new_loc)
     if new_loc.status != "ACTIVE" or new_loc.occupancy >= new_loc.capacity:
         raise BizError("LOCATION_UNAVAILABLE", f"库位 {new_loc.location_code} 不可用或已满", 409)
     old_loc = db.get(models.Location, p.current_location_id) if p.current_location_id else None
@@ -151,7 +168,7 @@ def move(db: Session, operator: models.SysUser, parcel_id: str, location_id: str
     db.commit()
     audit(db, operator.user_id, None, "移位", "SUCCESS", object_type="parcel", object_id=p.parcel_id,
           detail=f"{old_loc.location_code if old_loc else '-'} → {new_loc.location_code}")
-    return parcel_to_dict(p, new_loc, show_full_code=True)
+    return parcel_to_dict(p, new_loc, show_full_code=False)
 
 
 def search_parcels(db: Session, page: int, size: int, status: str | None, keyword: str | None) -> dict:
@@ -160,14 +177,14 @@ def search_parcels(db: Session, page: int, size: int, status: str | None, keywor
         cond = cond & (models.Parcel.status == status)
     if keyword:
         cond = cond & (or_(models.Parcel.waybill_no.contains(keyword),
-                           models.Parcel.pickup_code.contains(keyword)))
+                           models.Parcel.pickup_code == keyword))
     total = db.execute(select(func.count()).select_from(models.Parcel).where(cond)).scalar()
     rows = db.execute(
         select(models.Parcel).where(cond).order_by(models.Parcel.inbound_at.desc())
         .offset((page - 1) * size).limit(size)
     ).scalars().all()
     items = [parcel_to_dict(p, db.get(models.Location, p.current_location_id) if p.current_location_id else None,
-                            show_full_code=True) for p in rows]
+                            show_full_code=False) for p in rows]
     return {"total": total, "items": items, "page": page, "size": size}
 
 
@@ -178,7 +195,7 @@ def get_parcel(db: Session, parcel_id: str, viewer: models.SysUser) -> dict:
     if not is_staff and p.recipient_id != viewer.user_id:
         raise BizError("OWNERSHIP_MISMATCH", "仅收件人本人或驿站工作人员可查看包裹详情", 403)
     loc = db.get(models.Location, p.current_location_id) if p.current_location_id else None
-    return parcel_to_dict(p, loc, viewer_id=viewer.user_id, show_full_code=is_staff or p.recipient_id == viewer.user_id)
+    return parcel_to_dict(p, loc, viewer_id=viewer.user_id, show_full_code=p.recipient_id == viewer.user_id)
 
 
 def reprint_code(db: Session, operator: models.SysUser, parcel_id: str) -> dict:

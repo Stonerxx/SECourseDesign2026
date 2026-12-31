@@ -46,7 +46,7 @@ def overdue_list(db: Session, page: int, size: int) -> dict:
     for p in rows:
         days = max(0, (now - p.storage_deadline).days) if p.storage_deadline else 0
         d = parcel_to_dict(p, db.get(models.Location, p.current_location_id) if p.current_location_id else None,
-                           show_full_code=True)
+                           show_full_code=False)
         d["overdueDays"] = days
         items.append(d)
     return {"total": total, "items": items, "page": page, "size": size}
@@ -146,7 +146,7 @@ def return_parcel(db: Session, staff: models.SysUser, parcel_id: str, reason: st
     emit(db, p, "parcel_returned", {"reason": reason, "carrier": carrier}, recipient_id=p.recipient_id)
     db.commit()
     audit(db, staff.user_id, None, "退回", "SUCCESS", object_type="parcel", object_id=parcel_id,
-          detail=f"{reason}/{carrier}")
+          detail="退回交接已登记")
     loc = old_loc
     return parcel_to_dict(p, loc, show_full_code=True)
 

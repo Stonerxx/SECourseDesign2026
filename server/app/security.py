@@ -2,12 +2,14 @@
 import base64
 import hashlib
 import hmac
+import re
 import secrets
 import string
 from datetime import datetime, timedelta
 
 import bcrypt
 import jwt
+from cryptography.hazmat.primitives.ciphers.aead import AESSIV
 
 from . import config
 
@@ -41,19 +43,27 @@ def decode_token(token: str) -> dict:
     return jwt.decode(token, config.JWT_SECRET, algorithms=[config.JWT_ALGORITHM])
 
 
-# ---------------------------------------------------------------- 手机号存储加密（NFR-SEC-01）
+# 等值查找与唯一约束需要相同输入产生相同密文。字段名作为关联数据，隔离不同用途。
+_cipher = AESSIV(config.DATA_KEY)
+
+
+def encrypt_field(field: str, value: str) -> str:
+    ciphertext = _cipher.encrypt(value.encode(), [field.encode()])
+    return "v1:" + base64.urlsafe_b64encode(ciphertext).decode("ascii")
+
+
+def decrypt_field(field: str, value: str) -> str:
+    if not value.startswith("v1:"):
+        raise ValueError("检测到旧版未迁移数据，请先执行离线迁移")
+    return _cipher.decrypt(base64.urlsafe_b64decode(value[3:]), [field.encode()]).decode()
+
 
 def enc_phone(phone: str) -> str:
-    """可逆存储加密（演示级：密钥混淆 + base64；生产切换 AES-GCM，见《部署图》/ADR 说明）。"""
-    key = hashlib.sha256(config.JWT_SECRET.encode("utf-8")).digest()
-    data = bytes(c ^ key[i % len(key)] for i, c in enumerate(phone.encode("utf-8")))
-    return base64.urlsafe_b64encode(data).decode("utf-8")
+    return encrypt_field("phone", phone)
 
 
 def dec_phone(enc: str) -> str:
-    key = hashlib.sha256(config.JWT_SECRET.encode("utf-8")).digest()
-    data = base64.urlsafe_b64decode(enc.encode("utf-8"))
-    return bytes(c ^ key[i % len(key)] for i, c in enumerate(data)).decode("utf-8")
+    return decrypt_field("phone", enc)
 
 
 # ---------------------------------------------------------------- 脱敏（NFR-SEC-02）
@@ -61,18 +71,23 @@ def dec_phone(enc: str) -> str:
 def mask_phone(phone_enc_plain: str) -> str:
     """手机号中间四位脱敏：138****1234。输入密文原文，输出脱敏值。"""
     p = phone_enc_plain
-    if len(p) >= 7:
+    if len(p) == 11 and p.isdigit():
         return p[:3] + "****" + p[-4:]
-    return p
+    return "****"
+
+
+def redact_text(text: str) -> str:
+    """清理姓名、备注、导出与审计中夹带的手机号及站内取件码。"""
+    text = re.sub(r"(?<!\d)1[3-9]\d{9}(?!\d)", lambda m: mask_phone(m[0]), text)
+    return re.sub(r"(?:[A-Z]-\d{2}-\d+|地面-\d+|大件区-\d+)-\d{4}(?!\d)",
+                  lambda m: mask_pickup_code(m[0]), text)
 
 
 def mask_pickup_code(code: str) -> str:
     if not code:
         return code
-    parts = code.split("-")
-    if len(parts) >= 4:
-        return "-".join(parts[:3]) + "-" + parts[3][:1] + "***"
-    return code[:3] + "***"
+    prefix, sep, digits = code.rpartition("-")
+    return f"{prefix}-{digits[:1]}***" if sep else "***"
 
 
 # ---------------------------------------------------------------- 动态授权码（NFR-SEC-04）

@@ -31,6 +31,8 @@ def list_configs(db: Session) -> list[dict]:
 
 def put_config(db: Session, operator: models.SysUser, key: str, value: str,
                value_type: str = "string", description: str | None = None) -> dict:
+    if any(part in key.lower() for part in ("password", "secret", "token", "data_key")):
+        raise BizError("SECRET_CONFIG_FORBIDDEN", "密钥与口令请通过部署环境配置", 400)
     row = db.execute(select(models.SystemConfig).where(models.SystemConfig.config_key == key)).scalar_one_or_none()
     if row is None:
         row = models.SystemConfig(config_key=key, config_value=value,
@@ -46,7 +48,7 @@ def put_config(db: Session, operator: models.SysUser, key: str, value: str,
         row.version += 1
     db.commit()
     audit(db, operator.user_id, None, "配置变更", "SUCCESS", object_type="system_config", object_id=key,
-          detail=f"新值 {value}（版本 {row.version}，支持回滚）")
+          detail=f"配置版本 {row.version}")
     return config_to_dict(row)
 
 

@@ -199,27 +199,33 @@ async function doLookup() {
 /* ---------------- 员工/站长端 ---------------- */
 function showStaffTab(name) {
   $("staffTabs").querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
-  ["intake", "parcels", "checkout", "overdue", "appealManage", "exceptionLedger", "managerOnly"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== name));
+  ["intake", "parcels", "staffCheckout", "overdue", "appealManage", "exceptionLedger", "managerOnly"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== name));
 }
 
 async function refreshStaffTabs() {
   /* 入库上架 */
   $("tab-intake").innerHTML = `
-    <label>运单号<input id="inWaybill" placeholder="如 SF20261225001"></label>
+    <label>运单号<input id="inWaybill" placeholder="扫码或输入运单号" autocomplete="off"></label>
     <label>快递公司<input id="inCompany" placeholder="如 顺丰"></label>
-    <label>收件人手机号<input id="inPhone" placeholder="138****1234"></label>
+    <label>收件人手机号<input id="inPhone" type="tel" maxlength="11" autocomplete="off" placeholder="请输入 11 位手机号"></label>
     <label>包裹类型<select id="inSize"><option value="SMALL">小件</option><option value="LARGE">大件</option></select></label>
     <div class="btn-row"><button class="btn primary" onclick="doIntake()">入库登记</button></div>
     <div id="intakeResult"></div>`;
+  $("inWaybill").onkeydown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      $("inPhone").focus();
+    }
+  };
   /* 包裹查询 */
   $("tab-parcels").innerHTML = `
-    <label>关键字（运单/取件码）<input id="searchKw" placeholder="留空查全部"></label>
+    <label>关键字（运单号或完整取件码）<input id="searchKw" autocomplete="off" placeholder="留空查全部"></label>
     <div class="btn-row"><button class="btn primary" onclick="doSearch()">查询</button></div>
     <div id="searchResult"></div>`;
   /* 核销（员工代操作：输入包裹 ID 与凭证） */
-  $("tab-checkout").innerHTML = `
-    <label>包裹 ID<input id="ckParcel" placeholder="在包裹查询中获取，如 3b2013c9…"></label>
-    <label>凭证（取件码 / 代取动态码）<input id="ckCredential"></label>
+  $("tab-staffCheckout").innerHTML = `
+    <label>包裹 ID<input id="ckParcel" placeholder="从包裹查询中选择或扫描包裹 ID"></label>
+    <label>凭证（取件码 / 代取动态码）<input id="ckCredential" type="password" autocomplete="off"></label>
     <label>凭证类型<select id="ckType"><option value="PERSONAL">本人取件码</option><option value="AUTHORIZATION">代取授权码</option></select></label>
     <div class="btn-row"><button class="btn primary" onclick="doCheckout()">核销出库</button></div>
     <div id="checkoutResult"></div>`;
@@ -295,13 +301,18 @@ async function refreshStaffTabs() {
 
 /* ---- 员工操作 ---- */
 async function doIntake() {
+  const sizeType = $("inSize").value;
+  const waybillNo = $("inWaybill").value.trim(), recipientPhone = $("inPhone").value.trim();
+  const company = $("inCompany").value.trim();
+  if (!waybillNo || !/^1[3-9]\d{9}$/.test(recipientPhone)) return toast("请填写运单号和有效的收件人手机号");
   try {
+    const rec = await api("GET", `/locations/recommendations?sizeType=${sizeType}`);
+    if (!rec.data.length) throw new Error("暂无可用库位，尚未登记入库");
     const r = await api("POST", "/parcels", {
-      waybillNo: $("inWaybill").value.trim(), company: $("inCompany").value.trim(),
-      recipientPhone: $("inPhone").value.trim(), sizeType: $("inSize").value,
+      waybillNo, company, recipientPhone, sizeType,
     });
-    const rec = await api("GET", `/locations/recommendations?sizeType=${$("inSize").value}`);
-    const opts = rec.data.map((l) => `<option value="${esc(l.locationId)}">${esc(l.locationCode)}（余 ${l.capacity - l.occupancy}）</option>`).join("");
+    $("inPhone").value = "";
+    const opts = rec.data.map((l) => `<option value="${esc(l.locationId)}">${esc(l.locationHint)}（余 ${l.capacity - l.occupancy}）</option>`).join("");
     $("intakeResult").innerHTML = `<div class="list-item"><h4>入库成功 · 待上架</h4><p>运单 ${esc(r.data.waybillNo)}</p>
       <label>选择库位<select id="shelveLoc">${opts}</select></label>
       <div class="btn-row"><button class="btn primary" onclick="doShelve('${esc(r.data.parcelId)}')">确认上架</button></div></div>`;
@@ -322,7 +333,20 @@ async function doSearch() {
   try {
     const kw = $("searchKw").value.trim();
     const r = await api("GET", `/parcels?keyword=${encodeURIComponent(kw)}`);
-    $("searchResult").innerHTML = r.data.items.map((p) => parcelCard(p, true)).join("") || '<p class="muted">无结果</p>';
+    $("searchKw").value = "";
+    $("searchResult").innerHTML = r.data.items.map((p) =>
+      parcelCard(p, true) + (["SHELVED", "OVERDUE"].includes(p.status)
+        ? `<button class="btn sm" data-parcel="${esc(p.parcelId)}">选择此包裹核销</button>` : "")
+    ).join("") || '<p class="muted">无结果</p>';
+    $("searchResult").querySelectorAll("[data-parcel]").forEach((button) => {
+      button.onclick = () => {
+        $("ckParcel").value = button.dataset.parcel;
+        $("ckCredential").value = "";
+        $("checkoutResult").textContent = "";
+        showStaffTab("staffCheckout");
+        $("ckCredential").focus();
+      };
+    });
   } catch (e) { toast(e.message); }
 }
 
@@ -336,6 +360,7 @@ async function doCheckout() {
       { parcelId, credentialType, credential },
       { "Idempotency-Key": checkoutKeyFor(sig) });
     pendingCheckout = null;
+    $("ckCredential").value = "";
     $("checkoutResult").innerHTML = `<div class="list-item"><span class="badge green">出库成功</span><h4>${esc(r.data.message)}</h4></div>`;
     toast(r.data.message);
   } catch (e) { $("checkoutResult").innerHTML = `<p class="err">${esc(e.message)}</p>`; }

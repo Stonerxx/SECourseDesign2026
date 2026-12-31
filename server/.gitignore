@@ -1,4 +1,5 @@
 data/
+.p0-deps/
 __pycache__/
 *.pyc
 .pytest_cache/
