@@ -2,7 +2,8 @@
 import uuid
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ... import models
@@ -12,7 +13,7 @@ from ...deps import get_roles
 from ...serializers import (location_to_dict, overdue_action_to_dict, parcel_to_dict,
                             shift_to_dict)
 from ...models import IN_STOCK_STATUSES, to_iso
-from ..m3_notify.service import emit
+from ..m3_notify.service import emit, latest_queue
 from ..m7_config.service import get_config_value
 
 
@@ -153,55 +154,102 @@ def return_parcel(db: Session, staff: models.SysUser, parcel_id: str, reason: st
 
 # ---------------------------------------------------------------- 看板（US-21、ADR-0009）
 
-def refresh_snapshot(db: Session, force: bool = False) -> dict:
-    refresh_s = int(get_config_value(db, "dashboard.refresh_seconds", DEFAULT_CONFIGS["dashboard.refresh_seconds"]))
+def record_queue(db: Session, manager: models.SysUser, count: int) -> dict:
     now = datetime.utcnow()
-    snap = db.execute(select(models.StationLoadSnapshot)
-                      .order_by(models.StationLoadSnapshot.snapshot_at.desc())).scalars().first()
-    if snap and not force and (now - snap.snapshot_at).total_seconds() < refresh_s:
-        return _metrics_from(snap)
-    today0 = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-    in_stock = db.execute(select(func.count()).select_from(models.Parcel)
-                          .where(models.Parcel.status.in_(IN_STOCK_STATUSES))).scalar()
-    today_in = db.execute(select(func.count()).select_from(models.Parcel)
-                          .where(models.Parcel.inbound_at >= today0)).scalar()
-    today_out = db.execute(select(func.count()).select_from(models.OutboundRecord)
-                           .where(models.OutboundRecord.occurred_at >= today0)).scalar()
-    overdue = db.execute(select(func.count()).select_from(models.Parcel)
-                         .where(models.Parcel.status == "OVERDUE")).scalar()
-    exceptions = db.execute(select(func.count()).select_from(models.ExceptionRecord)
-                            .where(models.ExceptionRecord.occurred_at >= today0)).scalar()
-    s = models.StationLoadSnapshot(
-        snapshot_at=now, on_site_count=in_stock, queue_estimate=in_stock,
-        source="auto", in_stock_count=in_stock, today_inbound_count=today_in,
-        today_outbound_count=today_out, overdue_count=overdue, exception_count=exceptions,
-    )
-    db.add(s)
+    db.add(models.StationLoadSnapshot(snapshot_at=now, queue_estimate=count, source="manual"))
     db.commit()
-    return _metrics_from(s)
+    audit(db, manager.user_id, "manager", "登记排队人数", detail=f"{count} 人")
+    return {"queueEstimate": count, "queueObservedAt": to_iso(now)}
 
 
-def _metrics_from(snap: models.StationLoadSnapshot) -> dict:
-    total = (snap.in_stock_count or 0)
-    overdue = (snap.overdue_count or 0)
-    return {
-        "snapshotAt": to_iso(snap.snapshot_at),
-        "inStockCount": snap.in_stock_count,
-        "todayInboundCount": snap.today_inbound_count,
-        "todayOutboundCount": snap.today_outbound_count,
-        "overdueCount": snap.overdue_count,
-        "overdueRate": round(overdue / total, 4) if total else 0.0,
-        "exceptionCount": snap.exception_count,
-        "onSiteCount": snap.on_site_count,
-        "queueEstimate": snap.queue_estimate,
-        "peakWarning": total >= 100,       # 高峰预警阈值（演示口径，见配置说明）
-        "source": snap.source,
-    }
+def _dashboard_config(db: Session, key: str) -> int:
+    name = "dashboard." + key
+    value = db.scalar(select(models.SystemConfig.config_value).where(models.SystemConfig.config_key == name))
+    if not value or not value.isdecimal() or len(value) > 7 or int(value) <= 0:
+        return int(DEFAULT_CONFIGS[name])
+    return int(value)
+
+
+def _latest_metrics(db: Session, now: datetime):
+    snap = models.StationLoadSnapshot
+    return db.scalar(select(snap).where(snap.source == "dashboard", snap.snapshot_at <= now)
+                     .order_by(snap.snapshot_at.desc()).limit(1))
+
+
+def _station_midnight(now: datetime) -> datetime:
+    # 数据库存 UTC 时间，今天按校园所在的北京时间统计。
+    offset = timedelta(hours=8)
+    return (now + offset).replace(hour=0, minute=0, second=0, microsecond=0) - offset
+
+
+def refresh_snapshot(db: Session, force: bool = False) -> models.StationLoadSnapshot:
+    now = datetime.utcnow()
+    today = _station_midnight(now)
+    if not force:
+        snap = _latest_metrics(db, now)
+        # 兼容旧库中配置的 60 秒，留足前端轮询和传输时间。
+        seconds = min(40, _dashboard_config(db, "refresh_seconds"))
+        if snap and snap.snapshot_at >= today and now - snap.snapshot_at < timedelta(seconds=seconds):
+            return snap
+
+    # 滞留任务可能尚未运行，按截止时间计入已超期件，读取看板不写包裹状态。
+    parcel = models.Parcel
+    overdue = (parcel.status == "OVERDUE") | ((parcel.status == "SHELVED") & (parcel.storage_deadline < now))
+    stock_count, overdue_count = db.execute(
+        select(func.count(), func.count(case((overdue, 1)))).select_from(parcel)
+        .where(parcel.status.in_(IN_STOCK_STATUSES))
+    ).one()
+
+    def today_count(column):
+        return db.scalar(select(func.count()).where(column >= today, column <= now))
+
+    snap = models.StationLoadSnapshot(
+        snapshot_at=now, source="dashboard", in_stock_count=stock_count, overdue_count=overdue_count,
+        today_inbound_count=today_count(models.Parcel.inbound_at),
+        today_outbound_count=today_count(models.OutboundRecord.occurred_at),
+        exception_count=today_count(models.ExceptionRecord.occurred_at),
+    )
+    db.add(snap)
+    db.commit()
+    return snap
 
 
 def dashboard_metrics(db: Session) -> dict:
-    ensure_overdue(db)
-    return refresh_snapshot(db)
+    # 定时任务已生成快照时只读快照。首次访问或任务中断时按需补算，不更改包裹状态。
+    try:
+        snap = refresh_snapshot(db)
+    except SQLAlchemyError:
+        db.rollback()
+        snap = _latest_metrics(db, datetime.utcnow())
+        if snap is None:
+            raise BizError("DASHBOARD_UNAVAILABLE", "运营数据暂不可用", 503)
+    now = datetime.utcnow()
+    traffic = latest_queue(db, now)
+    queue = traffic.queue_estimate if traffic else None
+    stock_limit = _dashboard_config(db, "stock_threshold")
+    queue_limit = _dashboard_config(db, "queue_threshold")
+    total, overdue = snap.in_stock_count, snap.overdue_count
+    stock_warning = total > stock_limit
+    queue_warning = queue is not None and queue > queue_limit
+    return {
+        "snapshotAt": to_iso(snap.snapshot_at),
+        "stale": now - snap.snapshot_at >= timedelta(minutes=1) or snap.snapshot_at < _station_midnight(now),
+        "inStockCount": total,
+        "todayInboundCount": snap.today_inbound_count,
+        "todayOutboundCount": snap.today_outbound_count,
+        "overdueCount": overdue,
+        "overdueRate": round(overdue / total, 4) if total else 0.0,
+        "exceptionCount": snap.exception_count,
+        "onSiteCount": traffic.on_site_count if traffic and traffic.source != "manual" else None,
+        "queueEstimate": queue,
+        "queueObservedAt": to_iso(traffic.snapshot_at) if traffic else None,
+        "source": traffic.source if traffic else "unavailable",
+        "stockThreshold": stock_limit,
+        "queueThreshold": queue_limit,
+        "stockWarning": stock_warning,
+        "queueWarning": queue_warning,
+        "peakWarning": stock_warning or queue_warning,
+    }
 
 
 def staff_stats(db: Session) -> dict:

@@ -109,6 +109,10 @@ class ExceptionUpdateRequest(CamelModel):
 
 
 # M6 滞留与看板
+class QueueObservation(CamelModel):
+    queue_count: int = Field(strict=True, ge=0, le=1000000)
+
+
 class OverdueRemindRequest(CamelModel):
     parcel_ids: list[str]
 

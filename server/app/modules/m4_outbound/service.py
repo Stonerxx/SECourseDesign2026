@@ -46,7 +46,7 @@ def _replay(db, existing, user, parcel_id, credential_type, credential):
             raise BizError("CREDENTIAL_MISMATCH", "授权码与首次请求不一致", 403)
     data = {"outboundId": existing.outbound_id, "parcelId": existing.parcel_id,
             "status": p0.status if p0 else "PICKED_UP",
-            "remainingCount": _remaining_count(db, p0.recipient_id) if p0 else 0,
+            "remainingCount": _remaining_count(db, p0.recipient_id) if p0 and credential_type == "PERSONAL" else None,
             "message": "重复提交，返回首次结果"}
     return data, True
 
@@ -87,7 +87,9 @@ def checkout(db: Session, user: models.SysUser, parcel_id: str, credential_type:
         if authorization.status != "VALID":
             msg = {"USED": "码已使用", "REVOKED": "授权已撤销", "EXPIRED": "码已过期"}.get(authorization.status, "授权无效")
             raise BizError("AUTHORIZATION_INVALID", msg, 403)
-        if authorization.valid_to and authorization.valid_to < now:
+        if authorization.valid_from > now:
+            raise BizError("AUTHORIZATION_INVALID", "授权尚未生效", 403)
+        if authorization.valid_to <= now:
             authorization.status = "EXPIRED"
             db.commit()
             raise BizError("AUTHORIZATION_EXPIRED", "码已过期", 403)
@@ -140,8 +142,11 @@ def checkout(db: Session, user: models.SysUser, parcel_id: str, credential_type:
 
     audit(db, user.user_id, ",".join(roles), "核销", "SUCCESS", object_type="parcel", object_id=parcel.parcel_id,
           detail=f"凭证类型 {credential_type}")
-    remaining = _remaining_count(db, parcel.recipient_id)
-    message = "全部出库完成" if remaining == 0 else f"出库成功，还剩 {remaining} 件未取"
+    if authorization:
+        remaining, message = None, "代取成功"
+    else:
+        remaining = _remaining_count(db, parcel.recipient_id)
+        message = "全部出库完成" if remaining == 0 else f"出库成功，还剩 {remaining} 件未取"
     data = {"outboundId": outbound.outbound_id, "parcelId": parcel_id, "status": "PICKED_UP",
             "remainingCount": remaining, "message": message}
     return data, False
@@ -219,8 +224,8 @@ def get_authorization(db: Session, authorization_id: str, viewer: models.SysUser
     if auth is None:
         raise BizError("AUTHORIZATION_NOT_FOUND", "授权不存在", 404)
     roles = get_roles(db, viewer.user_id)
-    if auth.recipient_id != viewer.user_id and auth.proxy_id != viewer.user_id \
-            and not ({"staff", "manager"} & set(roles)):
+    # 代取人只能使用 pickup-info，授权详情还包含收件人标识等管理字段。
+    if auth.recipient_id != viewer.user_id and not ({"staff", "manager"} & set(roles)):
         raise BizError("OWNERSHIP_MISMATCH", "无权查看该授权", 403)
     return authorization_to_dict(auth)
 
@@ -231,23 +236,23 @@ def pickup_info(db: Session, authorization_id: str, viewer: models.SysUser) -> d
                       .where(models.PickupAuthorization.authorization_id == authorization_id)).scalar_one_or_none()
     if auth is None:
         raise BizError("AUTHORIZATION_NOT_FOUND", "授权不存在", 404)
-    now = datetime.utcnow()
-    if auth.status == "VALID" and auth.valid_to and auth.valid_to < now:
-        auth.status = "EXPIRED"
-        db.commit()
-    if auth.status != "VALID":
-        raise BizError("AUTHORIZATION_INVALID", "授权已失效，不显示任何包裹信息", 403)
     roles = get_roles(db, viewer.user_id)
     if auth.recipient_id != viewer.user_id and auth.proxy_id != viewer.user_id and not ({"staff", "manager"} & set(roles)):
         raise BizError("OWNERSHIP_MISMATCH", "无权查看该授权", 403)
+    now = datetime.utcnow()
+    if auth.status == "VALID" and auth.valid_to <= now:
+        auth.status = "EXPIRED"
+        db.commit()
+    if auth.status != "VALID" or auth.valid_from > now:
+        raise BizError("AUTHORIZATION_INVALID", "授权未生效或已失效，无法查看包裹信息", 403)
     parcel = db.get(models.Parcel, auth.parcel_id)
-    if parcel is None:
-        raise BizError("PARCEL_NOT_FOUND", "包裹不存在", 404)
+    if parcel is None or parcel.status not in ("SHELVED", "OVERDUE"):
+        raise BizError("AUTHORIZATION_INVALID", "授权已失效，无法查看包裹信息", 403)
     loc = db.get(models.Location, parcel.current_location_id) if parcel.current_location_id else None
     return {
         "authorizationId": auth.authorization_id,
         "parcelId": parcel.parcel_id,
-        "parcelNo": parcel.waybill_no[-4:],                      # 最小披露：仅末四位
+        "parcelNo": parcel.waybill_no[-4:] if len(parcel.waybill_no) > 4 else "****",
         "locationCode": loc.location_code if loc else None,
         "locationHint": location_hint(loc) if loc else None,
         "verifyCode": security.mask_pickup_code(parcel.pickup_code) if parcel.pickup_code else None,

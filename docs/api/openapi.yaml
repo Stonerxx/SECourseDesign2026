@@ -1182,6 +1182,7 @@ paths:
       tags:
       - Authorizations
       summary: 查看授权
+      description: 仅授权发起人、员工或站长可查看管理详情。指定代取人通过 pickup-info 获取取件信息。
       operationId: getAuthorization
       parameters:
       - name: authorizationId
@@ -1252,6 +1253,7 @@ paths:
       tags:
       - Authorizations
       summary: 代取人最小取件信息
+      description: 校验访问者、授权状态、有效期及包裹在库状态。失效时返回 403，data 为空。
       operationId: getPickupInfo
       parameters:
       - name: authorizationId
@@ -1909,6 +1911,34 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          description: 运营数据暂不可用，且没有可读取的历史快照
+  /dashboard/queue:
+    post:
+      tags: [Dashboard]
+      summary: 站长登记现场排队人数，采样有效期为一分钟
+      operationId: observeQueue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [queueCount]
+              properties:
+                queueCount:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000000
+      responses:
+        '201':
+          description: 已登记，返回 queueEstimate 和 queueObservedAt
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
   /dashboard/staff:
     get:
       tags:
@@ -2584,6 +2614,9 @@ components:
           type: string
         locationCode:
           type: string
+        locationHint:
+          type: string
+          description: 库位及现场分区标识，货架未分区时给出四位号段排序提示
         zone:
           type: string
         shelf:
@@ -2592,6 +2625,7 @@ components:
           type: string
         segment:
           type: string
+          nullable: true
         locationType:
           type: string
           enum:
@@ -2645,6 +2679,13 @@ components:
         currentLocationId:
           type: string
           nullable: true
+        locationCode:
+          type: string
+          nullable: true
+        locationHint:
+          type: string
+          nullable: true
+          description: 已上架或滞留包裹的当前找件指引，以移位后的实际库位为准
         storageDeadline:
           type: string
           format: date-time
@@ -2722,6 +2763,7 @@ components:
       - validTo
     PickupInfo:
       type: object
+      additionalProperties: false
       properties:
         authorizationId:
           type: string
@@ -2729,7 +2771,7 @@ components:
           type: string
         parcelNo:
           type: string
-          description: 包裹编号/脱敏标识
+          description: 运单号末四位，长度不足或等于四位时完全遮盖
         locationCode:
           type: string
         locationHint:
@@ -2759,6 +2801,8 @@ components:
           example: PICKED_UP
         remainingCount:
           type: integer
+          nullable: true
+          description: 代取核销及其幂等重试返回 null，不披露收件人其他包裹数量
         message:
           type: string
       required:
@@ -2990,10 +3034,13 @@ components:
         snapshotAt:
           type: string
           format: date-time
+          nullable: true
         onSiteCount:
           type: integer
+          nullable: true
         queueEstimate:
           type: integer
+          nullable: true
         source:
           type: string
       required:
@@ -3097,6 +3144,9 @@ components:
         snapshotAt:
           type: string
           format: date-time
+        stale:
+          type: boolean
+          description: 快照已超过时限或跨越北京时间零点
         inStockCount:
           type: integer
         todayInboundCount:
@@ -3109,14 +3159,31 @@ components:
           type: number
         exceptionCount:
           type: integer
+          description: 北京时间今日登记的异常记录数
         onSiteCount:
           type: integer
+          nullable: true
         queueEstimate:
           type: integer
+          nullable: true
+        queueObservedAt:
+          type: string
+          format: date-time
+          nullable: true
+        stockThreshold:
+          type: integer
+        queueThreshold:
+          type: integer
+        stockWarning:
+          type: boolean
+        queueWarning:
+          type: boolean
         peakWarning:
           type: boolean
+          description: 在库量或有效排队人数超过对应阈值
         source:
           type: string
+          description: 人流数据来源，未采集或采样过期时为 unavailable
       required:
       - snapshotAt
       - inStockCount

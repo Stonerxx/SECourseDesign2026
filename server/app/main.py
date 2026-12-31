@@ -38,7 +38,7 @@ logging.getLogger("uvicorn.access").addFilter(SafeAccessLog())
 
 
 async def _worker(app: FastAPI):
-    """通知扫描重试（每 5s）+ 滞留判定、临期提醒与看板快照（每 60s）。"""
+    """每 5 秒检查通知及看板快照，滞留判定和提醒每分钟执行。"""
     from .modules.m3_notify.service import dispatch_pending
     from .modules.m6_ops.service import auto_remind_overdue, ensure_overdue, refresh_snapshot
     tick = 0
@@ -51,7 +51,8 @@ async def _worker(app: FastAPI):
                 with app.state.session_factory() as db:
                     ensure_overdue(db)
                     auto_remind_overdue(db)
-                    refresh_snapshot(db, force=True)
+            with app.state.session_factory() as db:
+                refresh_snapshot(db)
         except Exception:
             logger.exception("background worker iteration failed")
         await asyncio.sleep(5)

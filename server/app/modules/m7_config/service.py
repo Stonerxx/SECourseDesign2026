@@ -31,6 +31,11 @@ def list_configs(db: Session) -> list[dict]:
 
 def put_config(db: Session, operator: models.SysUser, key: str, value: str,
                value_type: str = "string", description: str | None = None) -> dict:
+    if key in ("dashboard.stock_threshold", "dashboard.queue_threshold", "dashboard.refresh_seconds"):
+        limit = 40 if key == "dashboard.refresh_seconds" else 1000000
+        if not value.isdecimal() or len(value) > 7 or not 1 <= int(value) <= limit:
+            raise BizError("INVALID_THRESHOLD", f"请输入 1 至 {limit} 的整数", 400)
+        value_type = "integer"
     if any(part in key.lower() for part in ("password", "secret", "token", "data_key")):
         raise BizError("SECRET_CONFIG_FORBIDDEN", "密钥与口令请通过部署环境配置", 400)
     row = db.execute(select(models.SystemConfig).where(models.SystemConfig.config_key == key)).scalar_one_or_none()

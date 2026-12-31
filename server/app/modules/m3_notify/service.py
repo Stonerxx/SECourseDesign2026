@@ -1,6 +1,6 @@
 """M3 查询与通知：包裹查询、发件箱、发送/重试、人流（《详细设计》3.3、4.5；ADR-0005/0008）。"""
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -146,14 +146,23 @@ def timeline(db: Session, parcel: models.Parcel, viewer: models.SysUser) -> dict
     return {"parcelId": parcel.parcel_id, "items": items}
 
 
+def latest_queue(db: Session, now: datetime):
+    # 仅采信最近一分钟的独立人流采样，排除旧版把在库量当排队人数的运营快照。
+    snap = models.StationLoadSnapshot
+    return db.scalar(select(snap).where(
+        snap.in_stock_count.is_(None), snap.snapshot_at <= now,
+        snap.snapshot_at > now - timedelta(minutes=1), snap.queue_estimate >= 0,
+    ).order_by(snap.snapshot_at.desc()).limit(1))
+
+
 def station_load(db: Session) -> dict:
-    snap = db.execute(select(models.StationLoadSnapshot)
-                      .order_by(models.StationLoadSnapshot.snapshot_at.desc())).scalars().first()
+    snap = latest_queue(db, datetime.utcnow())
     if snap is None:
-        return {"snapshotAt": None, "onSiteCount": 0, "queueEstimate": 0, "source": "auto", "level": "空闲"}
+        return {"snapshotAt": None, "onSiteCount": None, "queueEstimate": None,
+                "source": "unavailable", "level": "暂无数据"}
     q = snap.queue_estimate
     level = "繁忙" if q >= 15 else ("一般" if q >= 5 else "空闲")
-    data = {"snapshotAt": to_iso(snap.snapshot_at), "onSiteCount": snap.on_site_count,
+    data = {"snapshotAt": to_iso(snap.snapshot_at), "onSiteCount": None if snap.source == "manual" else snap.on_site_count,
             "queueEstimate": q, "source": snap.source, "level": level}
     if level != "空闲":
         data["hint"] = "建议错峰取件"    # US-12

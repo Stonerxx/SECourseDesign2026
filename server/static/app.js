@@ -10,9 +10,9 @@ function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-async function api(method, path, body, headers = {}) {
+async function api(method, path, body, headers = {}, signal) {
   const res = await fetch(API + path, {
-    method,
+    method, signal,
     headers: { "Content-Type": "application/json", Authorization: token ? "Bearer " + token : "", ...headers },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -33,7 +33,7 @@ const EX_TYPE_CN = { WRONG_PICKUP: "错取", MISSED_SCAN: "漏扫", DAMAGED: "�
 
 function parcelCard(p, withCode) {
   const code = withCode && p.pickupCode ? `<p>取件码：<span class="code">${esc(p.pickupCode)}</span></p>` : "";
-  const loc = p.locationHint ? `<p>📌 ${esc(p.locationHint)}</p>` : "";
+  const loc = p.locationHint ? `<p class="pickup-location"><strong>当前库位</strong> ${esc(p.locationHint)}</p>` : "";
   return `<div class="list-item">
     <span class="badge ${BADGE[p.status] || ""}">${esc(STATUS_CN[p.status] || p.status)}</span>
     <h4>${esc(p.waybillNo)}（${p.sizeType === "LARGE" ? "大件" : "小件"}）</h4>
@@ -87,7 +87,9 @@ function bindTabs(navId, showFn) {
 /* ---------------- 学生端 ---------------- */
 function showStudentTab(name) {
   $("studentTabs").querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
-  ["myParcels", "notifications", "checkout", "authorize", "appeals", "lookup"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== name));
+  ["myParcels", "notifications", "checkout", "authorize", "studentProxy", "appeals", "lookup"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== name));
+  clearPickupInfo();
+  if (name === "studentProxy") refreshProxyTab("tab-studentProxy");
 }
 
 async function refreshStudentTabs() {
@@ -147,46 +149,86 @@ async function doAuthorize() {
     box.classList.remove("hidden");
     box.innerHTML = `<h4>动态码（仅展示一次）</h4><p class="code" style="font-size:26px">${esc(r.data.code)}</p>
       <p class="muted small">授权单号：<code>${esc(r.data.authorizationId)}</code>（转发给代取人）</p>
-      <p class="muted small">有效期至 ${esc((r.data.validTo || "").replace("T", " ").slice(0, 16))}</p>`;
+      <p class="muted small">有效期至 ${esc(new Date(r.data.validTo).toLocaleString("zh-CN"))}</p>`;
   } catch (e) { toast(e.message); }
 }
 
 /* ---------------- 代取人视图 ---------------- */
-async function refreshProxyTab() {
-  $("tab-pickupInfo").innerHTML = `
-    <label>授权单号<input id="pickupAuthId" placeholder="学生转发来的授权单号"></label>
-    <div class="btn-row"><button class="btn primary" onclick="doPickupInfo()">查看最小信息</button></div>
-    <div id="pickupInfoResult"></div>`;
+function refreshProxyTab(container = "tab-pickupInfo") {
+  $(container).innerHTML = `
+    <label>授权单号<input id="pickupAuthId" autocomplete="off" placeholder="收件人转发的授权单号"></label>
+    <div class="btn-row"><button class="btn primary" onclick="doPickupInfo()">查看取件信息</button></div>
+    <div id="pickupInfoResult" aria-live="polite"></div>`;
+  $("pickupAuthId").oninput = () => clearPickupInfo();
 }
 
-let proxyParcelId = null;
+// 每次查询独立持有计时器，旧响应不能覆盖新授权或已清空的页面。
+let pickupView = null;
+function clearPickupInfo(message = "") {
+  if (pickupView) {
+    clearTimeout(pickupView.expiry);
+    clearTimeout(pickupView.recheck);
+    pickupView = null;
+    pendingCheckout = null;
+  }
+  if ($("pickupInfoResult")) $("pickupInfoResult").textContent = message;
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && pickupView) clearPickupInfo("请重新查看取件信息");
+});
+window.addEventListener("pagehide", () => clearPickupInfo());
+
 async function doPickupInfo() {
+  clearPickupInfo();
+  const id = $("pickupAuthId").value.trim();
+  if (!id) return clearPickupInfo("请输入授权单号");
+  const view = { id };
+  pickupView = view;
+  await verifyPickupView(view);
+}
+
+async function verifyPickupView(view) {
   try {
-    const id = $("pickupAuthId").value.trim();
-    const r = await api("GET", `/authorizations/${encodeURIComponent(id)}/pickup-info`);
-    proxyParcelId = r.data.parcelId;
-    $("pickupInfoResult").innerHTML = `<div class="list-item">
-      <span class="badge green">${esc(r.data.status)}</span>
-      <h4>${esc(r.data.parcelNo)}</h4>
-      <p>库位：${esc(r.data.locationHint || r.data.locationCode || "-")}</p>
-      <p>核验码：${esc(r.data.verifyCode || "-")}</p>
-      <p class="muted small">有效期至 ${esc((r.data.validTo || "").replace("T", " ").slice(0, 16))}</p>
-      <label>授权动态码<input id="proxyAuthCode" placeholder="收件人转发的 6 位动态码"></label>
-      <div class="btn-row"><button class="btn primary" onclick="doProxyCheckout()">确认代取核销</button></div>
-      <div id="proxyCkResult"></div></div>`;
-  } catch (e) { $("pickupInfoResult").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+    const { data } = await api("GET", `/authorizations/${encodeURIComponent(view.id)}/pickup-info`);
+    if (pickupView !== view || view.checkingOut) return;
+    const expiry = Date.parse(data.validTo);
+    if (data.status !== "VALID" || !(expiry > Date.now())) return clearPickupInfo("授权已失效");
+    if (!view.parcelId) {
+      view.parcelId = data.parcelId;
+      $("pickupInfoResult").innerHTML = `<div class="list-item">
+        <h4>包裹编号 · ${esc(data.parcelNo)}</h4>
+        <p class="pickup-location" id="proxyLocation"></p>
+        <p>核验码：<span class="code">${esc(data.verifyCode)}</span></p>
+        <p>有效期至 ${esc(new Date(expiry).toLocaleString("zh-CN"))}</p>
+        <label>授权动态码<input id="proxyAuthCode" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="收件人转发的 6 位动态码"></label>
+        <div class="btn-row"><button class="btn primary" onclick="doProxyCheckout()">确认代取核销</button></div>
+      </div>`;
+    }
+    $("proxyLocation").textContent = data.locationHint || data.locationCode || "请联系驿站核实库位";
+    clearTimeout(view.expiry);
+    view.expiry = setTimeout(() => clearPickupInfo("授权已失效"), expiry - Date.now());
+    view.recheck = setTimeout(() => verifyPickupView(view), 5000);
+  } catch (e) {
+    if (pickupView === view && !view.checkingOut) clearPickupInfo(e.message);
+  }
 }
 
 async function doProxyCheckout() {
+  const view = pickupView;
+  if (!view?.parcelId || view.checkingOut) return;
+  const credential = $("proxyAuthCode").value.trim();
+  if (!/^[0-9]{6}$/.test(credential)) return toast("请输入 6 位授权动态码");
+  view.checkingOut = true;
+  clearTimeout(view.recheck);
   try {
-    const credential = $("proxyAuthCode").value.trim();
-    const sig = `${proxyParcelId}|AUTHORIZATION|${credential}`;
-    const r = await api("POST", "/outbound/checkout",
-      { parcelId: proxyParcelId, credentialType: "AUTHORIZATION", credential },
-      { "Idempotency-Key": checkoutKeyFor(sig) });
-    pendingCheckout = null;
-    $("proxyCkResult").innerHTML = `<p class="ok">${esc(r.data.message)}</p>`;
-  } catch (e) { $("proxyCkResult").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+    const { data } = await api("POST", "/outbound/checkout",
+      { parcelId: view.parcelId, credentialType: "AUTHORIZATION", credential },
+      { "Idempotency-Key": checkoutKeyFor(`${view.parcelId}|AUTHORIZATION|${credential}`) });
+    if (pickupView === view) clearPickupInfo(data.message);
+  } catch (e) {
+    if (pickupView === view) clearPickupInfo(e.message);
+  }
 }
 
 async function doLookup() {
@@ -200,6 +242,7 @@ async function doLookup() {
 function showStaffTab(name) {
   $("staffTabs").querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   ["intake", "parcels", "staffCheckout", "overdue", "appealManage", "exceptionLedger", "managerOnly"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== name));
+  syncDashboard();
 }
 
 async function refreshStaffTabs() {
@@ -272,17 +315,8 @@ async function refreshStaffTabs() {
     <h4>异常台账</h4><div id="exceptionList">${exRows}</div>`;
   /* 站长 */
   if (me.roles.includes("manager")) {
-    const dm = await api("GET", "/dashboard/metrics");
-    const d = dm.data;
     const st = await api("GET", "/dashboard/staff");
-    $("tab-managerOnly").innerHTML = `
-      <div class="kpi">
-        <div class="k"><b>${d.inStockCount}</b><span>在库量</span></div>
-        <div class="k"><b>${d.overdueRate * 100}%</b><span>滞留率</span></div>
-        <div class="k"><b>${d.todayInboundCount}</b><span>今日入库</span></div>
-        <div class="k"><b>${d.todayOutboundCount}</b><span>今日出库</span></div>
-      </div>
-      <p class="muted small">快照 ${esc((d.snapshotAt || "").replace("T", " ").slice(0, 19))} ${d.peakWarning ? "· ⚠️ 高峰预警" : ""}</p>
+    $("managerSchedule").innerHTML = `
       <h4>员工统计（今日/本周）</h4>
       <table><tr><th>员工</th><th>入库</th><th>核销</th><th>异常登记</th></tr>
       ${st.data.items.map((s) => `<tr><td>${esc(s.displayName)}</td><td>${s.today.inbound}/${s.week.inbound}</td><td>${s.today.outbound}/${s.week.outbound}</td><td>${s.today.exception}/${s.week.exception}</td></tr>`).join("")}</table>
@@ -297,6 +331,103 @@ async function refreshStaffTabs() {
     $("shiftList").innerHTML = sh.data.items.map((s) => `<div class="list-item"><span class="badge ${s.publishStatus === "PUBLISHED" ? "green" : "gray"}">${esc(s.publishStatus)}</span><h4>${esc(s.workDate)} ${esc(s.timeSlot)} · ${esc(s.post)}</h4>
       ${s.publishStatus === "DRAFT" ? `<button class="btn sm" onclick="doPublish('${esc(s.shiftId)}')">发布</button>` : ""}</div>`).join("") || '<p class="muted">暂无排班</p>';
   }
+}
+
+/* ---- 站长看板。只更新指标区域，避免重置排班及采样表单。 ---- */
+let boardTimer, boardExpiry, boardRequest, boardData;
+const boardTime = (value) => new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false });
+
+function boardVisible() {
+  return me?.roles.includes("manager") && !document.hidden && !$("tab-managerOnly").classList.contains("hidden");
+}
+
+function syncDashboard() {
+  clearTimeout(boardTimer);
+  clearTimeout(boardExpiry);
+  boardRequest?.abort();
+  boardRequest = null;
+  if (boardVisible()) refreshDashboard();
+}
+document.addEventListener("visibilitychange", syncDashboard);
+
+function renderDashboard(d, failed = false) {
+  clearTimeout(boardExpiry);
+  const age = Date.now() - Date.parse(d.snapshotAt);
+  const queueAge = Date.now() - Date.parse(d.queueObservedAt);
+  const stale = failed || d.stale || age >= 60000;
+  const hasQueue = d.queueEstimate != null && queueAge < 60000;
+  const warnings = [];
+  if (d.stockWarning) warnings.push(`在库量超过 ${d.stockThreshold} 件`);
+  if (hasQueue && d.queueWarning) warnings.push(`排队人数超过 ${d.queueThreshold} 人`);
+  $("boardTime").textContent = `数据更新于 ${boardTime(d.snapshotAt)} · 每 10 秒检查`;
+  $("boardStatus").textContent = failed ? "刷新失败，保留上次数据，稍后自动重试" :
+    stale ? "数据延迟已超过 1 分钟，请勿作为实时数据使用" : "";
+  $("boardExport").disabled = stale;
+  const card = (label, value, note, alert = false) =>
+    `<div class="k${alert ? " peak" : ""}"><span>${esc(label)}</span><b>${esc(value ?? "暂无数据")}</b><small>${esc(note)}</small></div>`;
+  $("boardMetrics").innerHTML =
+    (warnings.length ? `<p class="board-warning" role="alert">${stale ? "上次快照" : "高峰预警"} · ${esc(warnings.join("，"))}</p>` : "") +
+    `<div class="kpi">
+      ${card("在库量", d.inStockCount, `预警阈值 ${d.stockThreshold} 件`, d.stockWarning)}
+      ${card("排队人数", hasQueue ? d.queueEstimate : null, hasQueue ? `采样 ${boardTime(d.queueObservedAt).split(" ").pop()}` : `预警阈值 ${d.queueThreshold} 人`, hasQueue && d.queueWarning)}
+      ${card("今日入库", d.todayInboundCount, "已登记包裹")}
+      ${card("今日出库", d.todayOutboundCount, "核销成功")}
+      ${card("滞留率", d.overdueRate == null ? null : (d.overdueRate * 100).toFixed(2) + "%", `滞留 ${d.overdueCount} 件 / 在库 ${d.inStockCount} 件`)}
+      ${card("今日异常件数", d.exceptionCount, "今日新登记")}
+    </div>`;
+  const untilExpiry = Math.min(stale ? Infinity : 60000 - age, hasQueue ? 60000 - queueAge : Infinity);
+  if (Number.isFinite(untilExpiry)) boardExpiry = setTimeout(() => renderDashboard(d, failed), untilExpiry + 1);
+}
+
+async function refreshDashboard() {
+  if (!boardVisible()) return;
+  clearTimeout(boardTimer);
+  boardRequest?.abort();
+  const request = new AbortController();
+  boardRequest = request;
+  const timeout = setTimeout(() => request.abort(), 8000);
+  if (boardData) renderDashboard(boardData);
+  else $("boardStatus").textContent = "正在读取运营数据…";
+  try {
+    const r = await api("GET", "/dashboard/metrics", null, {}, request.signal);
+    if (boardRequest !== request) return;
+    boardData = r.data;
+    renderDashboard(boardData);
+  } catch (e) {
+    if (boardRequest !== request) return;
+    if (boardData) renderDashboard(boardData, true);
+    else $("boardStatus").textContent = "暂时无法读取运营数据，稍后自动重试";
+  } finally {
+    clearTimeout(timeout);
+    if (boardRequest === request) {
+      boardRequest = null;
+      boardTimer = setTimeout(refreshDashboard, 10000);
+    }
+  }
+}
+
+$("queueForm").onsubmit = async (event) => {
+  event.preventDefault();
+  try {
+    await api("POST", "/dashboard/queue", { queueCount: $("queueCount").valueAsNumber });
+    $("queueCount").value = "";
+    toast("已登记现场排队人数");
+    refreshDashboard();
+  } catch (e) { toast(e.message); }
+};
+
+function exportDashboard() {
+  const d = boardData;
+  if (!d || $("boardExport").disabled || Date.now() - Date.parse(d.snapshotAt) >= 60000) return;
+  const queue = Date.now() - Date.parse(d.queueObservedAt) < 60000 ? d.queueEstimate : null;
+  const csv = "快照时间(北京时间),在库量,今日入库,今日出库,滞留件数,滞留率,今日异常件数,排队人数\r\n" +
+    [boardTime(d.snapshotAt), d.inStockCount, d.todayInboundCount, d.todayOutboundCount,
+     d.overdueCount, (d.overdueRate * 100).toFixed(2) + "%", d.exceptionCount, queue].join(",");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+  link.download = "驿站运营汇总.csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
 /* ---- 员工操作 ---- */

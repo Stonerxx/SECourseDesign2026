@@ -59,7 +59,7 @@ def seed(session):
                 for layer in range(1, 4):
                     session.add(models.Location(
                         location_code=f"{zone}-{s:02d}-{layer}", zone=zone, shelf=f"{s:02d}",
-                        layer=str(layer), segment=f"{layer}层{1 + (s % 2)}号段",
+                        layer=str(layer), segment=("左侧" if s % 2 else "右侧") if zone == "A" else None,
                         location_type="SHELF", capacity=20))
         for i in range(1, 4):
             session.add(models.Location(location_code=f"地面-{i:02d}", zone="大件区", shelf="-", layer="-",
