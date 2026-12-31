@@ -46,6 +46,7 @@ class UserStatusRequest(CamelModel):
 class ParcelRegisterRequest(CamelModel):
     waybill_no: str = Field(min_length=1, max_length=64, pattern=r"\S")
     company: str | None = None
+    courier_code: str | None = Field(default=None, max_length=64)  # 快递公司自有码（US-13，如顺丰四位码）
     recipient_id: str | None = None
     recipient_phone: str = Field(pattern=r"^1[3-9]\d{9}$")
     size_type: str = Field(pattern="^(SMALL|LARGE)$")

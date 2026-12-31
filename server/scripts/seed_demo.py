@@ -26,13 +26,13 @@ def main():
         student = db.execute(select(models.SysUser).where(models.SysUser.account == "stu20260001")).scalar_one()
 
         demos = [
-            ("SF20261225001", "顺丰", "13700003333", "SMALL"),
-            ("YT20261225002", "圆通", "13700003333", "LARGE"),
-            ("ZT20261225003", "中通", "13600004444", "SMALL"),
+            ("SF20261225001", "顺丰", "13700003333", "SMALL", "4821"),
+            ("YT20261225002", "圆通", "13700003333", "LARGE", None),
+            ("ZT20261225003", "中通", "13600004444", "SMALL", None),
         ]
-        for waybill, company, phone, size in demos:
+        for waybill, company, phone, size, courier_code in demos:
             try:
-                p = m2.register(db, staff, waybill, company, phone, size, None)
+                p = m2.register(db, staff, waybill, company, phone, size, None, courier_code)
                 rec = m2.recommend_locations(db, size)
                 if rec:
                     m2.shelve(db, staff, p["parcelId"], rec[0]["locationId"])

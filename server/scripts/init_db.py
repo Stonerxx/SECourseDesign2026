@@ -101,10 +101,23 @@ def main():
     engine = make_engine(config.DB_URL)
     Base.metadata.create_all(engine)
     check_data_key(engine)
+    _migrate(engine)
     factory = make_session_factory(engine)
     with factory() as session:
         seed(session)
     print("数据库就绪。")
+
+
+def _migrate(engine):
+    """幂等轻迁移：老库缺列时补列（新库由 create_all 建全表，跳过）。"""
+    if not str(engine.url).startswith("sqlite"):
+        return
+    with engine.begin() as conn:
+        cols = [row[1] for row in conn.exec_driver_sql("PRAGMA table_info(parcel)")]
+        if cols and "courier_code" not in cols:
+            conn.exec_driver_sql("ALTER TABLE parcel ADD COLUMN courier_code VARCHAR(64)")
+            conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_parcel_courier_code ON parcel (courier_code)")
+            print("迁移：parcel 表已补 courier_code 列（US-13 自有码换查）")
 
 
 if __name__ == "__main__":

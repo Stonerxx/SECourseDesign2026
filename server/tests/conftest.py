@@ -118,10 +118,12 @@ def manager(client):
     return login(client, "manager01", "manager123")
 
 
-def intake(client, staff_token, waybill, phone, size="SMALL", company="顺丰"):
-    r = client.post("/api/v1/parcels", json={"waybillNo": waybill, "company": company,
-                                             "recipientPhone": phone, "sizeType": size},
-                    headers=h(staff_token))
+def intake(client, staff_token, waybill, phone, size="SMALL", company="顺丰", courier_code=None):
+    body = {"waybillNo": waybill, "company": company,
+            "recipientPhone": phone, "sizeType": size}
+    if courier_code is not None:
+        body["courierCode"] = courier_code
+    r = client.post("/api/v1/parcels", json=body, headers=h(staff_token))
     assert r.status_code == 201, r.text
     return r.json()["data"]
 

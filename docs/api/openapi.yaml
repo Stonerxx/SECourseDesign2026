@@ -797,15 +797,16 @@ paths:
     get:
       tags:
       - Queries
-      summary: 按运单号查询本人包裹
+      summary: 按运单号或快递公司码查询本人包裹
       operationId: lookupParcel
       parameters:
-      - name: waybillNo
+      - name: query
         in: query
         required: true
+        description: 运单号或快递公司自有码（如顺丰四位码）
         schema:
           type: string
-          title: Waybillno
+          title: Query
       responses:
         '200':
           description: 成功
@@ -3369,6 +3370,11 @@ components:
           - type: string
           - type: 'null'
           title: Company
+        courierCode:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Couriercode
         recipientId:
           anyOf:
           - type: string

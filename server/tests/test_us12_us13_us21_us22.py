@@ -29,17 +29,49 @@ def test_load_hint_when_busy(client, staff, db):
 def test_lookup_own_waybill(client, staff, stu1):
     p = intake(client, staff, "SF20261225130", "13700003333")
     d = shelve(client, staff, p["parcelId"])
-    r = client.get("/api/v1/parcels/lookup?waybillNo=SF20261225130", headers=h(stu1))
+    r = client.get("/api/v1/parcels/lookup?query=SF20261225130", headers=h(stu1))
+    assert r.status_code == 200
     assert r.json()["data"]["pickupCode"] == d["pickupCode"]
+    assert r.json()["data"]["locationCode"]
+
+
+def test_lookup_by_courier_code(client, staff, stu1):
+    """US-13：快递公司只发自有码（如顺丰四位码）时，可按自有码换查本人包裹。"""
+    p = intake(client, staff, "SF20261225130", "13700003333", courier_code="4821")
+    d = shelve(client, staff, p["parcelId"])
+    r = client.get("/api/v1/parcels/lookup?query=4821", headers=h(stu1))
+    assert r.status_code == 200
+    assert r.json()["data"]["pickupCode"] == d["pickupCode"]
+    # 自有码未上架时给出提示（AC1 命中但未上架）
+    p2 = intake(client, staff, "SF20261225130B", "13700003333", courier_code="4822")
+    r2 = client.get("/api/v1/parcels/lookup?query=4822", headers=h(stu1))
+    assert r2.status_code == 200
+    assert r2.json()["data"]["hint"] == "包裹尚未上架，请稍后再查"
 
 
 def test_lookup_not_own_or_missing(client, staff, stu1, stu2):
     intake(client, staff, "SF20261225131", "13700003333")
-    r = client.get("/api/v1/parcels/lookup?waybillNo=SF20261225131", headers=h(stu2))
-    assert r.status_code == 404      # 只返回本人包裹
-    r2 = client.get("/api/v1/parcels/lookup?waybillNo=NOTEXIST", headers=h(stu1))
+    r = client.get("/api/v1/parcels/lookup?query=SF20261225131", headers=h(stu2))
+    assert r.status_code == 404      # 只返回本人包裹（越权不泄露他人信息）
+    r2 = client.get("/api/v1/parcels/lookup?query=NOTEXIST", headers=h(stu1))
     assert r2.status_code == 404
     assert "尚未上架或已退回" in r2.json()["message"]
+    assert "建议" in r2.json()["message"]        # AC2：未命中给出下一步建议
+
+
+def test_lookup_empty_query_rejected(client, stu1):
+    r = client.get("/api/v1/parcels/lookup?query=", headers=h(stu1))
+    assert r.status_code in (400, 422)
+
+
+def test_lookup_failure_audited(client, db, staff, stu1, stu2):
+    """FR-09：越权/未命中查询被拒绝并留痕（ADR-0007 审计只追加）。"""
+    intake(client, staff, "SF20261225139", "13700003333")
+    client.get("/api/v1/parcels/lookup?query=SF20261225139", headers=h(stu2))  # 越权：他人包裹
+    client.get("/api/v1/parcels/lookup?query=NOTEXIST", headers=h(stu1))       # 未命中
+    rows = db.execute(select(models.AuditLog).where(models.AuditLog.action == "换查")).scalars().all()
+    assert len(rows) == 2
+    assert all(row.result == "FAILED" for row in rows)
 
 
 def test_dashboard_metrics_refresh(client, staff, stu1, manager):

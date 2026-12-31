@@ -121,7 +121,7 @@ async function refreshStudentTabs() {
     <div class="btn-row"><button class="btn primary" onclick="doAuthorize()">生成动态码</button></div>
     <div id="authResult" class="list-item hidden"></div>`;
   $("tab-lookup").innerHTML = `
-    <label>运单号<input id="lookupNo" placeholder="如 SF20261225001"></label>
+    <label>运单号或快递公司码<input id="lookupNo" placeholder="如 SF20261225001 或顺丰四位码 4821"></label>
     <div class="btn-row"><button class="btn primary" onclick="doLookup()">换查</button></div>
     <div id="lookupResult"></div>`;
 }
@@ -233,7 +233,7 @@ async function doProxyCheckout() {
 
 async function doLookup() {
   try {
-    const r = await api("GET", `/parcels/lookup?waybillNo=${encodeURIComponent($("lookupNo").value.trim())}`);
+    const r = await api("GET", `/parcels/lookup?query=${encodeURIComponent($("lookupNo").value.trim())}`);
     $("lookupResult").innerHTML = parcelCard(r.data, true) + (r.data.hint ? `<p class="err">${esc(r.data.hint)}</p>` : "");
   } catch (e) { $("lookupResult").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
