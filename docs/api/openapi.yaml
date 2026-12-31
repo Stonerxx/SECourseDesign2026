@@ -1182,6 +1182,7 @@ paths:
       tags:
       - Authorizations
       summary: 查看授权
+      description: 仅授权发起人、员工或站长可查看管理详情。指定代取人通过 pickup-info 获取取件信息。
       operationId: getAuthorization
       parameters:
       - name: authorizationId
@@ -1252,6 +1253,7 @@ paths:
       tags:
       - Authorizations
       summary: 代取人最小取件信息
+      description: 校验访问者、授权状态、有效期及包裹在库状态。失效时返回 403，data 为空。
       operationId: getPickupInfo
       parameters:
       - name: authorizationId
@@ -2733,6 +2735,7 @@ components:
       - validTo
     PickupInfo:
       type: object
+      additionalProperties: false
       properties:
         authorizationId:
           type: string
@@ -2740,7 +2743,7 @@ components:
           type: string
         parcelNo:
           type: string
-          description: 包裹编号/脱敏标识
+          description: 运单号末四位，长度不足或等于四位时完全遮盖
         locationCode:
           type: string
         locationHint:
@@ -2770,6 +2773,8 @@ components:
           example: PICKED_UP
         remainingCount:
           type: integer
+          nullable: true
+          description: 代取核销及其幂等重试返回 null，不披露收件人其他包裹数量
         message:
           type: string
       required:

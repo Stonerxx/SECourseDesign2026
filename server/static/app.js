@@ -87,7 +87,9 @@ function bindTabs(navId, showFn) {
 /* ---------------- 学生端 ---------------- */
 function showStudentTab(name) {
   $("studentTabs").querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
-  ["myParcels", "notifications", "checkout", "authorize", "appeals", "lookup"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== name));
+  ["myParcels", "notifications", "checkout", "authorize", "studentProxy", "appeals", "lookup"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== name));
+  clearPickupInfo();
+  if (name === "studentProxy") refreshProxyTab("tab-studentProxy");
 }
 
 async function refreshStudentTabs() {
@@ -147,46 +149,86 @@ async function doAuthorize() {
     box.classList.remove("hidden");
     box.innerHTML = `<h4>动态码（仅展示一次）</h4><p class="code" style="font-size:26px">${esc(r.data.code)}</p>
       <p class="muted small">授权单号：<code>${esc(r.data.authorizationId)}</code>（转发给代取人）</p>
-      <p class="muted small">有效期至 ${esc((r.data.validTo || "").replace("T", " ").slice(0, 16))}</p>`;
+      <p class="muted small">有效期至 ${esc(new Date(r.data.validTo).toLocaleString("zh-CN"))}</p>`;
   } catch (e) { toast(e.message); }
 }
 
 /* ---------------- 代取人视图 ---------------- */
-async function refreshProxyTab() {
-  $("tab-pickupInfo").innerHTML = `
-    <label>授权单号<input id="pickupAuthId" placeholder="学生转发来的授权单号"></label>
-    <div class="btn-row"><button class="btn primary" onclick="doPickupInfo()">查看最小信息</button></div>
-    <div id="pickupInfoResult"></div>`;
+function refreshProxyTab(container = "tab-pickupInfo") {
+  $(container).innerHTML = `
+    <label>授权单号<input id="pickupAuthId" autocomplete="off" placeholder="收件人转发的授权单号"></label>
+    <div class="btn-row"><button class="btn primary" onclick="doPickupInfo()">查看取件信息</button></div>
+    <div id="pickupInfoResult" aria-live="polite"></div>`;
+  $("pickupAuthId").oninput = () => clearPickupInfo();
 }
 
-let proxyParcelId = null;
+// 每次查询独立持有计时器，旧响应不能覆盖新授权或已清空的页面。
+let pickupView = null;
+function clearPickupInfo(message = "") {
+  if (pickupView) {
+    clearTimeout(pickupView.expiry);
+    clearTimeout(pickupView.recheck);
+    pickupView = null;
+    pendingCheckout = null;
+  }
+  if ($("pickupInfoResult")) $("pickupInfoResult").textContent = message;
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && pickupView) clearPickupInfo("请重新查看取件信息");
+});
+window.addEventListener("pagehide", () => clearPickupInfo());
+
 async function doPickupInfo() {
+  clearPickupInfo();
+  const id = $("pickupAuthId").value.trim();
+  if (!id) return clearPickupInfo("请输入授权单号");
+  const view = { id };
+  pickupView = view;
+  await verifyPickupView(view);
+}
+
+async function verifyPickupView(view) {
   try {
-    const id = $("pickupAuthId").value.trim();
-    const r = await api("GET", `/authorizations/${encodeURIComponent(id)}/pickup-info`);
-    proxyParcelId = r.data.parcelId;
-    $("pickupInfoResult").innerHTML = `<div class="list-item">
-      <span class="badge green">${esc(r.data.status)}</span>
-      <h4>${esc(r.data.parcelNo)}</h4>
-      <p>库位：${esc(r.data.locationHint || r.data.locationCode || "-")}</p>
-      <p>核验码：${esc(r.data.verifyCode || "-")}</p>
-      <p class="muted small">有效期至 ${esc((r.data.validTo || "").replace("T", " ").slice(0, 16))}</p>
-      <label>授权动态码<input id="proxyAuthCode" placeholder="收件人转发的 6 位动态码"></label>
-      <div class="btn-row"><button class="btn primary" onclick="doProxyCheckout()">确认代取核销</button></div>
-      <div id="proxyCkResult"></div></div>`;
-  } catch (e) { $("pickupInfoResult").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+    const { data } = await api("GET", `/authorizations/${encodeURIComponent(view.id)}/pickup-info`);
+    if (pickupView !== view || view.checkingOut) return;
+    const expiry = Date.parse(data.validTo);
+    if (data.status !== "VALID" || !(expiry > Date.now())) return clearPickupInfo("授权已失效");
+    if (!view.parcelId) {
+      view.parcelId = data.parcelId;
+      $("pickupInfoResult").innerHTML = `<div class="list-item">
+        <h4>包裹编号 · ${esc(data.parcelNo)}</h4>
+        <p class="pickup-location" id="proxyLocation"></p>
+        <p>核验码：<span class="code">${esc(data.verifyCode)}</span></p>
+        <p>有效期至 ${esc(new Date(expiry).toLocaleString("zh-CN"))}</p>
+        <label>授权动态码<input id="proxyAuthCode" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="收件人转发的 6 位动态码"></label>
+        <div class="btn-row"><button class="btn primary" onclick="doProxyCheckout()">确认代取核销</button></div>
+      </div>`;
+    }
+    $("proxyLocation").textContent = data.locationHint || data.locationCode || "请联系驿站核实库位";
+    clearTimeout(view.expiry);
+    view.expiry = setTimeout(() => clearPickupInfo("授权已失效"), expiry - Date.now());
+    view.recheck = setTimeout(() => verifyPickupView(view), 5000);
+  } catch (e) {
+    if (pickupView === view && !view.checkingOut) clearPickupInfo(e.message);
+  }
 }
 
 async function doProxyCheckout() {
+  const view = pickupView;
+  if (!view?.parcelId || view.checkingOut) return;
+  const credential = $("proxyAuthCode").value.trim();
+  if (!/^[0-9]{6}$/.test(credential)) return toast("请输入 6 位授权动态码");
+  view.checkingOut = true;
+  clearTimeout(view.recheck);
   try {
-    const credential = $("proxyAuthCode").value.trim();
-    const sig = `${proxyParcelId}|AUTHORIZATION|${credential}`;
-    const r = await api("POST", "/outbound/checkout",
-      { parcelId: proxyParcelId, credentialType: "AUTHORIZATION", credential },
-      { "Idempotency-Key": checkoutKeyFor(sig) });
-    pendingCheckout = null;
-    $("proxyCkResult").innerHTML = `<p class="ok">${esc(r.data.message)}</p>`;
-  } catch (e) { $("proxyCkResult").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+    const { data } = await api("POST", "/outbound/checkout",
+      { parcelId: view.parcelId, credentialType: "AUTHORIZATION", credential },
+      { "Idempotency-Key": checkoutKeyFor(`${view.parcelId}|AUTHORIZATION|${credential}`) });
+    if (pickupView === view) clearPickupInfo(data.message);
+  } catch (e) {
+    if (pickupView === view) clearPickupInfo(e.message);
+  }
 }
 
 async function doLookup() {
