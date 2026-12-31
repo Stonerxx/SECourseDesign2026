@@ -45,12 +45,14 @@ def location_hint(loc: models.Location) -> str:
         if code.isdigit():
             code = f"地面-{code}"
         return f"大件区·{code}"
+    if loc.location_type != "SHELF":
+        return loc.location_code
     hint = f"{loc.zone}区-{loc.shelf}架-{loc.layer}层"
-    if loc.segment:
-        hint += f"·{loc.segment}分区"
-    else:
-        hint += "（按号段排序查找）"
-    return hint
+    # 分区以现场标识为准。移位后取件码前缀可能仍是原库位。
+    segment = (loc.segment or "").strip()
+    if segment:
+        return f"{hint} · 分区标识：{segment}"
+    return f"{hint} · 该层按四位号段排序，请按取件码末四位查找"
 
 
 def parcel_to_dict(p: models.Parcel, loc: models.Location | None, viewer_id: str | None = None,

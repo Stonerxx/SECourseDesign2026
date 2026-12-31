@@ -33,6 +33,8 @@ textarea { min-height: 72px; resize: vertical; }
 .list-item { border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
 .list-item h4 { margin-bottom: 4px; }
 .list-item p { font-size: 13px; color: #555; margin: 2px 0; }
+.list-item .pickup-location { margin: 8px 0; padding: 8px 10px; line-height: 1.6; background: #eff6ff; color: #1e3a8a; border-radius: 6px; }
+.pickup-location strong { margin-right: 6px; }
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #eef2ff; color: #1d4ed8; }
 .badge.green { background: #ecfdf5; color: #059669; }
 .badge.orange { background: #fffbeb; color: #d97706; }

@@ -33,7 +33,7 @@ const EX_TYPE_CN = { WRONG_PICKUP: "错取", MISSED_SCAN: "漏扫", DAMAGED: "�
 
 function parcelCard(p, withCode) {
   const code = withCode && p.pickupCode ? `<p>取件码：<span class="code">${esc(p.pickupCode)}</span></p>` : "";
-  const loc = p.locationHint ? `<p>📌 ${esc(p.locationHint)}</p>` : "";
+  const loc = p.locationHint ? `<p class="pickup-location"><strong>当前库位</strong> ${esc(p.locationHint)}</p>` : "";
   return `<div class="list-item">
     <span class="badge ${BADGE[p.status] || ""}">${esc(STATUS_CN[p.status] || p.status)}</span>
     <h4>${esc(p.waybillNo)}（${p.sizeType === "LARGE" ? "大件" : "小件"}）</h4>

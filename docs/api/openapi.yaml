@@ -2584,6 +2584,9 @@ components:
           type: string
         locationCode:
           type: string
+        locationHint:
+          type: string
+          description: 库位及现场分区标识，货架未分区时给出四位号段排序提示
         zone:
           type: string
         shelf:
@@ -2592,6 +2595,7 @@ components:
           type: string
         segment:
           type: string
+          nullable: true
         locationType:
           type: string
           enum:
@@ -2645,6 +2649,13 @@ components:
         currentLocationId:
           type: string
           nullable: true
+        locationCode:
+          type: string
+          nullable: true
+        locationHint:
+          type: string
+          nullable: true
+          description: 已上架或滞留包裹的当前找件指引，以移位后的实际库位为准
         storageDeadline:
           type: string
           format: date-time
