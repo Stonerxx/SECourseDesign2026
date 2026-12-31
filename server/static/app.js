@@ -10,9 +10,9 @@ function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-async function api(method, path, body, headers = {}) {
+async function api(method, path, body, headers = {}, signal) {
   const res = await fetch(API + path, {
-    method,
+    method, signal,
     headers: { "Content-Type": "application/json", Authorization: token ? "Bearer " + token : "", ...headers },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -242,6 +242,7 @@ async function doLookup() {
 function showStaffTab(name) {
   $("staffTabs").querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   ["intake", "parcels", "staffCheckout", "overdue", "appealManage", "exceptionLedger", "managerOnly"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== name));
+  syncDashboard();
 }
 
 async function refreshStaffTabs() {
@@ -314,17 +315,8 @@ async function refreshStaffTabs() {
     <h4>异常台账</h4><div id="exceptionList">${exRows}</div>`;
   /* 站长 */
   if (me.roles.includes("manager")) {
-    const dm = await api("GET", "/dashboard/metrics");
-    const d = dm.data;
     const st = await api("GET", "/dashboard/staff");
-    $("tab-managerOnly").innerHTML = `
-      <div class="kpi">
-        <div class="k"><b>${d.inStockCount}</b><span>在库量</span></div>
-        <div class="k"><b>${d.overdueRate * 100}%</b><span>滞留率</span></div>
-        <div class="k"><b>${d.todayInboundCount}</b><span>今日入库</span></div>
-        <div class="k"><b>${d.todayOutboundCount}</b><span>今日出库</span></div>
-      </div>
-      <p class="muted small">快照 ${esc((d.snapshotAt || "").replace("T", " ").slice(0, 19))} ${d.peakWarning ? "· ⚠️ 高峰预警" : ""}</p>
+    $("managerSchedule").innerHTML = `
       <h4>员工统计（今日/本周）</h4>
       <table><tr><th>员工</th><th>入库</th><th>核销</th><th>异常登记</th></tr>
       ${st.data.items.map((s) => `<tr><td>${esc(s.displayName)}</td><td>${s.today.inbound}/${s.week.inbound}</td><td>${s.today.outbound}/${s.week.outbound}</td><td>${s.today.exception}/${s.week.exception}</td></tr>`).join("")}</table>
@@ -339,6 +331,103 @@ async function refreshStaffTabs() {
     $("shiftList").innerHTML = sh.data.items.map((s) => `<div class="list-item"><span class="badge ${s.publishStatus === "PUBLISHED" ? "green" : "gray"}">${esc(s.publishStatus)}</span><h4>${esc(s.workDate)} ${esc(s.timeSlot)} · ${esc(s.post)}</h4>
       ${s.publishStatus === "DRAFT" ? `<button class="btn sm" onclick="doPublish('${esc(s.shiftId)}')">发布</button>` : ""}</div>`).join("") || '<p class="muted">暂无排班</p>';
   }
+}
+
+/* ---- 站长看板。只更新指标区域，避免重置排班及采样表单。 ---- */
+let boardTimer, boardExpiry, boardRequest, boardData;
+const boardTime = (value) => new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false });
+
+function boardVisible() {
+  return me?.roles.includes("manager") && !document.hidden && !$("tab-managerOnly").classList.contains("hidden");
+}
+
+function syncDashboard() {
+  clearTimeout(boardTimer);
+  clearTimeout(boardExpiry);
+  boardRequest?.abort();
+  boardRequest = null;
+  if (boardVisible()) refreshDashboard();
+}
+document.addEventListener("visibilitychange", syncDashboard);
+
+function renderDashboard(d, failed = false) {
+  clearTimeout(boardExpiry);
+  const age = Date.now() - Date.parse(d.snapshotAt);
+  const queueAge = Date.now() - Date.parse(d.queueObservedAt);
+  const stale = failed || d.stale || age >= 60000;
+  const hasQueue = d.queueEstimate != null && queueAge < 60000;
+  const warnings = [];
+  if (d.stockWarning) warnings.push(`在库量超过 ${d.stockThreshold} 件`);
+  if (hasQueue && d.queueWarning) warnings.push(`排队人数超过 ${d.queueThreshold} 人`);
+  $("boardTime").textContent = `数据更新于 ${boardTime(d.snapshotAt)} · 每 10 秒检查`;
+  $("boardStatus").textContent = failed ? "刷新失败，保留上次数据，稍后自动重试" :
+    stale ? "数据延迟已超过 1 分钟，请勿作为实时数据使用" : "";
+  $("boardExport").disabled = stale;
+  const card = (label, value, note, alert = false) =>
+    `<div class="k${alert ? " peak" : ""}"><span>${esc(label)}</span><b>${esc(value ?? "暂无数据")}</b><small>${esc(note)}</small></div>`;
+  $("boardMetrics").innerHTML =
+    (warnings.length ? `<p class="board-warning" role="alert">${stale ? "上次快照" : "高峰预警"} · ${esc(warnings.join("，"))}</p>` : "") +
+    `<div class="kpi">
+      ${card("在库量", d.inStockCount, `预警阈值 ${d.stockThreshold} 件`, d.stockWarning)}
+      ${card("排队人数", hasQueue ? d.queueEstimate : null, hasQueue ? `采样 ${boardTime(d.queueObservedAt).split(" ").pop()}` : `预警阈值 ${d.queueThreshold} 人`, hasQueue && d.queueWarning)}
+      ${card("今日入库", d.todayInboundCount, "已登记包裹")}
+      ${card("今日出库", d.todayOutboundCount, "核销成功")}
+      ${card("滞留率", d.overdueRate == null ? null : (d.overdueRate * 100).toFixed(2) + "%", `滞留 ${d.overdueCount} 件 / 在库 ${d.inStockCount} 件`)}
+      ${card("今日异常件数", d.exceptionCount, "今日新登记")}
+    </div>`;
+  const untilExpiry = Math.min(stale ? Infinity : 60000 - age, hasQueue ? 60000 - queueAge : Infinity);
+  if (Number.isFinite(untilExpiry)) boardExpiry = setTimeout(() => renderDashboard(d, failed), untilExpiry + 1);
+}
+
+async function refreshDashboard() {
+  if (!boardVisible()) return;
+  clearTimeout(boardTimer);
+  boardRequest?.abort();
+  const request = new AbortController();
+  boardRequest = request;
+  const timeout = setTimeout(() => request.abort(), 8000);
+  if (boardData) renderDashboard(boardData);
+  else $("boardStatus").textContent = "正在读取运营数据…";
+  try {
+    const r = await api("GET", "/dashboard/metrics", null, {}, request.signal);
+    if (boardRequest !== request) return;
+    boardData = r.data;
+    renderDashboard(boardData);
+  } catch (e) {
+    if (boardRequest !== request) return;
+    if (boardData) renderDashboard(boardData, true);
+    else $("boardStatus").textContent = "暂时无法读取运营数据，稍后自动重试";
+  } finally {
+    clearTimeout(timeout);
+    if (boardRequest === request) {
+      boardRequest = null;
+      boardTimer = setTimeout(refreshDashboard, 10000);
+    }
+  }
+}
+
+$("queueForm").onsubmit = async (event) => {
+  event.preventDefault();
+  try {
+    await api("POST", "/dashboard/queue", { queueCount: $("queueCount").valueAsNumber });
+    $("queueCount").value = "";
+    toast("已登记现场排队人数");
+    refreshDashboard();
+  } catch (e) { toast(e.message); }
+};
+
+function exportDashboard() {
+  const d = boardData;
+  if (!d || $("boardExport").disabled || Date.now() - Date.parse(d.snapshotAt) >= 60000) return;
+  const queue = Date.now() - Date.parse(d.queueObservedAt) < 60000 ? d.queueEstimate : null;
+  const csv = "快照时间(北京时间),在库量,今日入库,今日出库,滞留件数,滞留率,今日异常件数,排队人数\r\n" +
+    [boardTime(d.snapshotAt), d.inStockCount, d.todayInboundCount, d.todayOutboundCount,
+     d.overdueCount, (d.overdueRate * 100).toFixed(2) + "%", d.exceptionCount, queue].join(",");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+  link.download = "驿站运营汇总.csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
 /* ---- 员工操作 ---- */

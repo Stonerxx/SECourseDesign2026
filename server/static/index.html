@@ -61,7 +61,7 @@
         <button data-tab="overdue">滞留管理</button>
         <button data-tab="appealManage">申诉处理</button>
         <button data-tab="exceptionLedger">异常台账</button>
-        <button data-tab="managerOnly" id="managerTabBtn" class="hidden">看板/排班/配置</button>
+        <button data-tab="managerOnly" id="managerTabBtn" class="hidden">运营看板与排班</button>
       </nav>
       <div id="tab-intake" class="tab"></div>
       <div id="tab-parcels" class="tab hidden"></div>
@@ -69,7 +69,24 @@
       <div id="tab-overdue" class="tab hidden"></div>
       <div id="tab-appealManage" class="tab hidden"></div>
       <div id="tab-exceptionLedger" class="tab hidden"></div>
-      <div id="tab-managerOnly" class="tab hidden"></div>
+      <div id="tab-managerOnly" class="tab hidden">
+        <section aria-label="运营看板">
+          <div class="board-title">
+            <h3>驿站运营</h3>
+            <button class="btn sm" onclick="refreshDashboard()">刷新</button>
+            <button class="btn sm" id="boardExport" disabled onclick="exportDashboard()">导出汇总</button>
+          </div>
+          <p class="muted small" id="boardTime"></p>
+          <p class="err" id="boardStatus" role="status"></p>
+          <div id="boardMetrics"></div>
+          <form id="queueForm" class="queue-form">
+            <label>现场排队人数<input id="queueCount" type="number" min="0" max="1000000" step="1" required placeholder="按现场人数填写"></label>
+            <button type="submit" class="btn primary">登记人数</button>
+          </form>
+          <p class="muted small">排队采样有效期 1 分钟。今日指标按北京时间统计。</p>
+        </section>
+        <div id="managerSchedule"></div>
+      </div>
     </section>
   </main>
 

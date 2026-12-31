@@ -47,6 +47,8 @@ DEFAULT_CONFIGS = {
     "storage.near_threshold_hours": "24",            # 临期提醒阈值
     "authorization.default_valid_hours": "24",       # 授权默认有效期
     "overdue.remind_interval_hours": "24",           # 催取频控
-    "dashboard.refresh_seconds": "60",               # 看板快照刷新
+    "dashboard.refresh_seconds": "30",               # 另预留客户端轮询和网络时间
+    "dashboard.stock_threshold": "100",
+    "dashboard.queue_threshold": "15",
     "notification.retry_max": "3",                   # 通知重试上限
 }

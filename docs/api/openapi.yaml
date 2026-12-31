@@ -1911,6 +1911,34 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          description: 运营数据暂不可用，且没有可读取的历史快照
+  /dashboard/queue:
+    post:
+      tags: [Dashboard]
+      summary: 站长登记现场排队人数，采样有效期为一分钟
+      operationId: observeQueue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [queueCount]
+              properties:
+                queueCount:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000000
+      responses:
+        '201':
+          description: 已登记，返回 queueEstimate 和 queueObservedAt
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
   /dashboard/staff:
     get:
       tags:
@@ -3006,10 +3034,13 @@ components:
         snapshotAt:
           type: string
           format: date-time
+          nullable: true
         onSiteCount:
           type: integer
+          nullable: true
         queueEstimate:
           type: integer
+          nullable: true
         source:
           type: string
       required:
@@ -3113,6 +3144,9 @@ components:
         snapshotAt:
           type: string
           format: date-time
+        stale:
+          type: boolean
+          description: 快照已超过时限或跨越北京时间零点
         inStockCount:
           type: integer
         todayInboundCount:
@@ -3125,14 +3159,31 @@ components:
           type: number
         exceptionCount:
           type: integer
+          description: 北京时间今日登记的异常记录数
         onSiteCount:
           type: integer
+          nullable: true
         queueEstimate:
           type: integer
+          nullable: true
+        queueObservedAt:
+          type: string
+          format: date-time
+          nullable: true
+        stockThreshold:
+          type: integer
+        queueThreshold:
+          type: integer
+        stockWarning:
+          type: boolean
+        queueWarning:
+          type: boolean
         peakWarning:
           type: boolean
+          description: 在库量或有效排队人数超过对应阈值
         source:
           type: string
+          description: 人流数据来源，未采集或采样过期时为 unavailable
       required:
       - snapshotAt
       - inStockCount

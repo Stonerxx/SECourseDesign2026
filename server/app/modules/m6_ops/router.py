@@ -34,6 +34,12 @@ def metrics(_=Depends(require_role(ROLE_MANAGER)), db: Session = Depends(get_db)
     return ok(service.dashboard_metrics(db))
 
 
+@router.post("/dashboard/queue", status_code=201)
+def observe_queue(body: schemas.QueueObservation, manager=Depends(require_role(ROLE_MANAGER)),
+                  db: Session = Depends(get_db)):
+    return ok(service.record_queue(db, manager, body.queue_count))
+
+
 @router.get("/dashboard/staff")
 def staff_stats(_=Depends(require_role(ROLE_MANAGER)), db: Session = Depends(get_db)):
     return ok(service.staff_stats(db))
