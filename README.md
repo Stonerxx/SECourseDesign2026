@@ -43,7 +43,7 @@ uvicorn app.main:app --port 8000   # 访问 http://localhost:8000
 | 5 | 设计文档与 ADR | [docs/design](docs/design)（概要/详细设计、数据库、接口）+ [docs/adr](docs/adr)（ADR-0001—0011） | ✅ |
 | 6 | 部署图 | [docs/design/部署图.md](docs/design/部署图.md)（服务器/客户端/网络拓扑） | ✅ |
 | 7 | 测试计划与 CI 记录 | [docs/test/测试计划.md](docs/test/测试计划.md) + [.github/workflows/ci.yml](.github/workflows/ci.yml) + [Actions 记录](https://github.com/Stonerxx/SECourseDesign2026/actions) | ✅ |
-| 8 | AI 使用报告 | [docs/AI使用报告-需求分析与建模阶段.md](docs/AI使用报告-需求分析与建模阶段.md) | ⚠️ 已有需求/建模阶段，编码与测试阶段待补 |
+| 8 | AI 使用报告 | [需求分析与建模阶段](docs/AI使用报告-需求分析与建模阶段.md) + [编码与测试阶段](docs/AI使用报告-编码与测试阶段.md) | ⚠️ 编码/测试阶段文档已建（ze913 台账已填），各人台账待回填定稿 |
 
 - **版本 Tag**：`v0.1.0` Release 已发布（迭代一核心闭环）；`v0.2.0`（M3）与 `v1.0.0`（M4）尚未创建
 - **Milestones**：[M2 迭代一 / M3 迭代二 / M4 迭代三](https://github.com/Stonerxx/SECourseDesign2026/milestones)（验收标准见 [迭代计划](docs/process/迭代计划.md)）
@@ -55,7 +55,7 @@ uvicorn app.main:app --port 8000   # 访问 http://localhost:8000
 - [x] [`docs/design`](docs/design)：[用例图](docs/design/用例图.md)、[分析模型 v1.0](docs/design/分析模型.md)、[概要设计 v1.0](docs/design/概要设计.md)、[数据库设计 v0.1](docs/design/数据库设计.md)、**[详细设计 v1.0](docs/design/详细设计.md)**、**[部署图 v1.0](docs/design/部署图.md)**
 - [x] [`docs/adr`](docs/adr)：架构决策记录（ADR-0001—0011，选定方案/理由/放弃备选）
 - [x] [`docs/api`](docs/api)：[接口文档 v0.2](docs/api/接口文档.md)、[OpenAPI 契约](docs/api/openapi.yaml)
-- [x] [`docs/process`](docs/process)：[需求变更管理流程](docs/process/需求变更管理流程.md)、**[迭代计划 v1.0](docs/process/迭代计划.md)**、**[设计评审记录](docs/process/设计评审记录.md)**、[冲刺阶段分工方案](docs/process/冲刺阶段分工方案.md)、[风险登记册](docs/process/风险登记册.md)、[M2 收口检查单](docs/process/M2收口检查单.md)
+- [x] [`docs/process`](docs/process)：[需求变更管理流程](docs/process/需求变更管理流程.md)、**[迭代计划 v1.0](docs/process/迭代计划.md)**、**[设计评审记录](docs/process/设计评审记录.md)**、[冲刺阶段分工方案](docs/process/冲刺阶段分工方案.md)、[风险登记册](docs/process/风险登记册.md)、[M2 收口检查单](docs/process/M2收口检查单.md)、**[项目章程 v1.0](docs/process/项目章程.md)**、[组内贡献度互评表](docs/process/组内贡献度互评表.md)
 - [x] [`docs/test`](docs/test)：**[测试计划 v1.0](docs/test/测试计划.md)**（每里程碑测试矩阵 + 故事↔测试对照）
 - [x] [`server`](server)：后端（FastAPI/SQLAlchemy，模块化单体 M1—M7）+ 前端 SPA + 65 条自动化测试 + CI 工作流
 - [x] [`models`](models)：模型源文件（Mermaid .mmd，class/sequence/state/use-case/design 分目录）
