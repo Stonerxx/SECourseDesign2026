@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from ... import models, security
 from ...audit import BizError, audit
 from ...deps import get_roles
-from ...serializers import authorization_to_dict, parcel_to_dict
+from ...serializers import authorization_to_dict, location_hint
 from ...models import IN_STOCK_STATUSES, to_iso
 from ..m3_notify.service import emit
 from ..m7_config.service import get_config_value
@@ -28,6 +28,29 @@ def _remaining_count(db: Session, recipient_id: str) -> int:
     ).scalar()
 
 
+def _replay(db, existing, user, parcel_id, credential_type, credential):
+    """首次查询和并发冲突的重试必须校验相同的操作人、包裹和凭证。"""
+    if (existing.operator_id != user.user_id or existing.parcel_id != parcel_id
+            or existing.credential_type != credential_type):
+        raise BizError("IDEMPOTENCY_CONFLICT", "该幂等键已用于其他请求", 409)
+    p0 = db.get(models.Parcel, existing.parcel_id)
+    if credential_type == "PERSONAL":
+        if p0 is None or not p0.pickup_code or credential != p0.pickup_code:
+            raise BizError("CREDENTIAL_MISMATCH", "包裹与凭证不符", 403)
+    else:
+        auth = db.execute(
+            select(models.PickupAuthorization)
+            .where(models.PickupAuthorization.code_digest == security.digest_auth_code(credential))
+        ).scalar_one_or_none()
+        if auth is None or auth.authorization_id != existing.authorization_id:
+            raise BizError("CREDENTIAL_MISMATCH", "授权码与首次请求不一致", 403)
+    data = {"outboundId": existing.outbound_id, "parcelId": existing.parcel_id,
+            "status": p0.status if p0 else "PICKED_UP",
+            "remainingCount": _remaining_count(db, p0.recipient_id) if p0 else 0,
+            "message": "重复提交，返回首次结果"}
+    return data, True
+
+
 def checkout(db: Session, user: models.SysUser, parcel_id: str, credential_type: str,
              credential: str, idempotency_key: str, device_id: str | None) -> tuple[dict, bool]:
     """幂等核销（《详细设计》4.3）：重复提交返回首次结果；并发仅一次成功（唯一约束兜底）。"""
@@ -36,25 +59,7 @@ def checkout(db: Session, user: models.SysUser, parcel_id: str, credential_type:
         select(models.OutboundRecord).where(models.OutboundRecord.idempotency_key == idempotency_key)
     ).scalar_one_or_none()
     if existing is not None:
-        if (existing.operator_id != user.user_id or existing.parcel_id != parcel_id
-                or existing.credential_type != credential_type):
-            raise BizError("IDEMPOTENCY_CONFLICT", "该幂等键已用于其他请求", 409)
-        p0 = db.get(models.Parcel, existing.parcel_id)
-        if credential_type == "PERSONAL":
-            if p0 is None or not p0.pickup_code or credential != p0.pickup_code:
-                raise BizError("CREDENTIAL_MISMATCH", "取件码与包裹不符", 403)
-        else:
-            auth = db.execute(
-                select(models.PickupAuthorization)
-                .where(models.PickupAuthorization.code_digest == security.digest_auth_code(credential))
-            ).scalar_one_or_none()
-            if auth is None or auth.authorization_id != existing.authorization_id:
-                raise BizError("CREDENTIAL_MISMATCH", "授权码与首次请求不一致", 403)
-        data = {"outboundId": existing.outbound_id, "parcelId": existing.parcel_id,
-                "status": p0.status if p0 else "PICKED_UP",
-                "remainingCount": _remaining_count(db, p0.recipient_id) if p0 else 0,
-                "message": "重复提交，返回首次结果"}
-        return data, True
+        return _replay(db, existing, user, parcel_id, credential_type, credential)
 
     parcel = _get_parcel(db, parcel_id)
     roles = get_roles(db, user.user_id)
@@ -65,7 +70,7 @@ def checkout(db: Session, user: models.SysUser, parcel_id: str, credential_type:
     if credential_type == "PERSONAL":
         # UC-12 归属校验：凭证必须与包裹的收件人匹配（本人或员工代操作）
         if not parcel.pickup_code or credential != parcel.pickup_code:
-            raise BizError("CREDENTIAL_MISMATCH", "取件码与包裹不符", 403)
+            raise BizError("CREDENTIAL_MISMATCH", "包裹与凭证不符", 403)
         if not is_staff and parcel.recipient_id != user.user_id:
             raise BizError("OWNERSHIP_MISMATCH", "包裹与凭证不符，仅收件人本人可取", 403)
         credential_id = f"pickup:{parcel.parcel_id}"
@@ -77,7 +82,7 @@ def checkout(db: Session, user: models.SysUser, parcel_id: str, credential_type:
         if authorization is None:
             raise BizError("AUTHORIZATION_NOT_FOUND", "授权码无效", 403)
         if authorization.parcel_id != parcel.parcel_id:
-            raise BizError("AUTHORIZATION_MISMATCH", "授权码与包裹不匹配", 403)
+            raise BizError("AUTHORIZATION_MISMATCH", "包裹与凭证不符，授权码不属于此包裹", 403)
         now = datetime.utcnow()
         if authorization.status != "VALID":
             msg = {"USED": "码已使用", "REVOKED": "授权已撤销", "EXPIRED": "码已过期"}.get(authorization.status, "授权无效")
@@ -87,7 +92,7 @@ def checkout(db: Session, user: models.SysUser, parcel_id: str, credential_type:
             db.commit()
             raise BizError("AUTHORIZATION_EXPIRED", "码已过期", 403)
         if authorization.proxy_id and not is_staff and authorization.proxy_id != user.user_id:
-            raise BizError("AUTHORIZATION_MISMATCH", "授权码与代取人不匹配", 403)
+            raise BizError("AUTHORIZATION_MISMATCH", "包裹与凭证不符，非指定代取人", 403)
         credential_id = f"auth:{authorization.authorization_id}"
     else:
         raise BizError("BAD_CREDENTIAL", "未知凭证类型", 400)
@@ -127,10 +132,7 @@ def checkout(db: Session, user: models.SysUser, parcel_id: str, credential_type:
             select(models.OutboundRecord).where(models.OutboundRecord.idempotency_key == idempotency_key)
         ).scalar_one_or_none()
         if dup is not None:
-            data = {"outboundId": dup.outbound_id, "parcelId": parcel_id, "status": "PICKED_UP",
-                    "remainingCount": _remaining_count(db, parcel.recipient_id),
-                    "message": "重复提交，返回首次结果"}
-            return data, True
+            return _replay(db, dup, user, parcel_id, credential_type, credential)
         raise BizError("CHECKOUT_CONFLICT", "核销冲突，请重试", 409)
     except Exception:
         db.rollback()
@@ -247,7 +249,7 @@ def pickup_info(db: Session, authorization_id: str, viewer: models.SysUser) -> d
         "parcelId": parcel.parcel_id,
         "parcelNo": parcel.waybill_no[-4:],                      # 最小披露：仅末四位
         "locationCode": loc.location_code if loc else None,
-        "locationHint": (f"{loc.zone}区-{loc.shelf}架-{loc.layer}层" if loc else None) or None,
+        "locationHint": location_hint(loc) if loc else None,
         "verifyCode": security.mask_pickup_code(parcel.pickup_code) if parcel.pickup_code else None,
         "validTo": to_iso(auth.valid_to),
         "status": auth.status,

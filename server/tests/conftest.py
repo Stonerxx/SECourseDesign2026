@@ -1,8 +1,12 @@
 """测试夹具：内存 SQLite + 种子（角色/账号/库位/配置/模板），工作进程关闭（确定性）。"""
 import os
+import secrets
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # server/
+os.environ["CPSMS_DATA_KEY"] = secrets.token_hex(64)
+os.environ["CPSMS_JWT_SECRET"] = secrets.token_hex(48)
+os.environ["CPSMS_ENV"] = "test"
 os.environ.setdefault("CPSMS_BCRYPT_ROUNDS", "4")   # 测试提速（口令哈希轮数，与安全性无关的纯成本参数）
 
 import pytest
@@ -72,7 +76,7 @@ def db(app):
 
 @pytest.fixture()
 def client(app, db):
-    with TestClient(app) as c:
+    with TestClient(app, base_url="https://testserver") as c:
         seed_roles(db)
         seed_locations(db)
         seed_configs(db)

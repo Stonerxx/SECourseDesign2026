@@ -13,7 +13,7 @@ from sqlalchemy import (String, Integer, Boolean, DateTime, Date, Text, ForeignK
                         UniqueConstraint, Index, select)
 from sqlalchemy.orm import Mapped, mapped_column
 
-from .db import Base
+from .db import Base, EncryptedText
 
 
 def new_id() -> str:
@@ -37,7 +37,7 @@ def to_iso(dt) -> str:
 class SysUser(Base):
     __tablename__ = "sys_user"
     user_id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    account: Mapped[str] = mapped_column(String(64), unique=True)
+    account: Mapped[str] = mapped_column(EncryptedText("account", 384), unique=True)
     display_name: Mapped[str] = mapped_column(String(64))
     phone_enc: Mapped[str] = mapped_column(String(255))          # 手机号密文（NFR-SEC-01）
     password_hash: Mapped[str] = mapped_column(String(255))
@@ -82,7 +82,7 @@ class Parcel(Base):
     recipient_phone_enc: Mapped[str] = mapped_column(String(255))
     size_type: Mapped[str] = mapped_column(String(16))            # SMALL/LARGE
     status: Mapped[str] = mapped_column(String(16), default="ARRIVED")
-    pickup_code: Mapped[str | None] = mapped_column(String(32), unique=True, nullable=True)
+    pickup_code: Mapped[str | None] = mapped_column(EncryptedText("pickup_code", 255), unique=True, nullable=True)
     current_location_id: Mapped[str | None] = mapped_column(String(32), ForeignKey("location.location_id"), nullable=True)
     storage_deadline: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     inbound_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
@@ -170,7 +170,7 @@ class Notification(Base):
     recipient_id: Mapped[str] = mapped_column(String(32), ForeignKey("sys_user.user_id"))
     channel: Mapped[str] = mapped_column(String(32))           # inapp/sms-mock
     template_code: Mapped[str] = mapped_column(String(64))
-    template_params: Mapped[str | None] = mapped_column(Text, nullable=True)  # 脱敏后的参数（JSON）
+    template_params: Mapped[str | None] = mapped_column(EncryptedText("template_params"), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="PENDING")
     send_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -219,7 +219,7 @@ class ExceptionRecord(Base):
     parcel_id: Mapped[str] = mapped_column(String(32), ForeignKey("parcel.parcel_id"))
     appeal_ticket_id: Mapped[str | None] = mapped_column(String(32), ForeignKey("appeal_ticket.ticket_id"), nullable=True)
     exception_type: Mapped[str] = mapped_column(String(32))    # WRONG_PICKUP/MISSED_SCAN/DAMAGED/LOST
-    related_credential: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    related_credential: Mapped[str | None] = mapped_column(EncryptedText("related_credential", 384), nullable=True)
     measures: Mapped[str | None] = mapped_column(Text, nullable=True)
     result: Mapped[str | None] = mapped_column(Text, nullable=True)
     operator_id: Mapped[str] = mapped_column(String(32), ForeignKey("sys_user.user_id"))

@@ -5,7 +5,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app import config, models, security  # noqa: E402
-from app.db import Base, make_engine, make_session_factory  # noqa: E402
+from app.db import Base, check_data_key, make_engine, make_session_factory  # noqa: E402
 
 os.makedirs(config.DATA_DIR, exist_ok=True)
 
@@ -35,13 +35,21 @@ def seed(session):
         r = session.execute(select(models.SysRole).where(models.SysRole.role_code == role_code)).scalar_one()
         session.add(models.SysUserRole(user_id=u.user_id, role_id=r.role_id))
         session.commit()
-        print(f"账号 {account} / {pwd}（{role_code}）")
+        print(f"已创建账号（{role_code}）")
 
-    add_user("staff01", "王师傅", "13800001111", "staff123", "staff")
-    add_user("manager01", "李站长", "13900002222", "manager123", "manager")
-    add_user("stu20260001", "张同学", "13700003333", "stu123", "student")
-    add_user("stu20260002", "刘同学", "13600004444", "stu123", "student")
-    add_user("proxy01", "王代取", "13500005555", "proxy123", "proxy")
+    if config.PRODUCTION:
+        if not session.scalar(select(models.SysUser.user_id).limit(1)):
+            phone = os.environ.get("CPSMS_MANAGER_PHONE", "")
+            password = os.environ.get("CPSMS_MANAGER_PASSWORD", "")
+            if len(phone) != 11 or not phone.isdigit() or len(password) < 12:
+                raise RuntimeError("首次初始化请提供 CPSMS_MANAGER_PHONE 和至少 12 位的 CPSMS_MANAGER_PASSWORD")
+            add_user("manager01", "站长", phone, password, "manager")
+    else:
+        add_user("staff01", "王师傅", "13800001111", "staff123", "staff")
+        add_user("manager01", "李站长", "13900002222", "manager123", "manager")
+        add_user("stu20260001", "张同学", "13700003333", "stu123", "student")
+        add_user("stu20260002", "刘同学", "13600004444", "stu123", "student")
+        add_user("proxy01", "王代取", "13500005555", "proxy123", "proxy")
 
     # 库位：A/B 区货架 + 大件暂存位 + 滞留区
     from sqlalchemy import select
@@ -54,7 +62,7 @@ def seed(session):
                         layer=str(layer), segment=f"{layer}层{1 + (s % 2)}号段",
                         location_type="SHELF", capacity=20))
         for i in range(1, 4):
-            session.add(models.Location(location_code=f"大件区-{i:02d}", zone="大件区", shelf="-", layer="-",
+            session.add(models.Location(location_code=f"地面-{i:02d}", zone="大件区", shelf="-", layer="-",
                                         segment=None, location_type="BULKY", capacity=10))
         session.add(models.Location(location_code="滞留区-01", zone="滞留区", shelf="-", layer="-",
                                     segment=None, location_type="HOLD", capacity=30))
@@ -92,10 +100,11 @@ def seed(session):
 def main():
     engine = make_engine(config.DB_URL)
     Base.metadata.create_all(engine)
+    check_data_key(engine)
     factory = make_session_factory(engine)
     with factory() as session:
         seed(session)
-    print(f"数据库就绪：{config.DB_URL}")
+    print("数据库就绪。")
 
 
 if __name__ == "__main__":

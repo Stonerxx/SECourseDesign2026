@@ -8,18 +8,19 @@ from ... import models, security
 from ...audit import BizError, audit
 from ...deps import get_roles
 from ...serializers import role_to_dict, user_to_dict
-from ...config import DEFAULT_CONFIGS, LOCK_MINUTES, LOCK_THRESHOLD
+from ...config import DEFAULT_PASSWORD, LOCK_MINUTES, LOCK_THRESHOLD
 
 
-def _default_password(db: Session) -> str:
-    from ..m7_config.service import get_config_value
-    return get_config_value(db, "demo.default_password", DEFAULT_CONFIGS["demo.default_password"])
+def initial_password_hash(password: str | None = None) -> str:
+    if not password and not DEFAULT_PASSWORD:
+        raise BizError("PASSWORD_REQUIRED", "请先为新账号设置初始口令", 400)
+    return security.hash_password(password or DEFAULT_PASSWORD)
 
 
 def login(db: Session, account: str, password: str, ip: str | None) -> dict:
     user = db.execute(select(models.SysUser).where(models.SysUser.account == account)).scalar_one_or_none()
     if user is None:
-        audit(db, None, None, "登录", "FAILURE", detail=f"账号不存在:{account}", ip=ip)
+        audit(db, None, None, "登录", "FAILURE", detail="账号不存在", ip=ip)
         raise BizError("LOGIN_FAILED", "账号或口令错误", 401)
     now = datetime.utcnow()
     if user.locked_until and user.locked_until > now:
@@ -50,9 +51,9 @@ def create_user(db: Session, operator: models.SysUser, account: str, display_nam
         raise BizError("ACCOUNT_EXISTS", "账号已存在", 409)
     role_rows = db.execute(select(models.SysRole).where(models.SysRole.role_code.in_(roles))).scalars().all() if roles else []
     u = models.SysUser(
-        account=account, display_name=display_name,
+        account=account, display_name=security.redact_text(display_name),
         phone_enc=security.enc_phone(phone),
-        password_hash=security.hash_password(password or _default_password(db)),
+        password_hash=initial_password_hash(password),
     )
     db.add(u)
     db.flush()
@@ -60,14 +61,14 @@ def create_user(db: Session, operator: models.SysUser, account: str, display_nam
         db.add(models.SysUserRole(user_id=u.user_id, role_id=r.role_id))
     db.commit()
     audit(db, operator.user_id, None, "账号变更", "SUCCESS", object_type="sys_user", object_id=u.user_id,
-          detail=f"创建账号 {account}")
+          detail="创建账号")
     return user_to_dict(u, roles)
 
 
 def list_users(db: Session, page: int, size: int, keyword: str | None) -> dict:
     cond = True
     if keyword:
-        cond = or_(models.SysUser.account.contains(keyword), models.SysUser.display_name.contains(keyword))
+        cond = or_(models.SysUser.account == keyword, models.SysUser.display_name.contains(keyword))
     total = db.execute(select(func.count()).select_from(models.SysUser).where(cond)).scalar()
     rows = db.execute(
         select(models.SysUser).where(cond).order_by(models.SysUser.created_at.desc())

@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import config, security
 from .audit import BizError
-from .db import Base, make_engine, make_session_factory
+from .db import Base, check_data_key, make_engine, make_session_factory
 from .modules.m1_account import router as m1_router
 from .modules.m2_intake import router as m2_router
 from .modules.m3_notify import router as m3_router
@@ -23,6 +23,18 @@ from .web import err, new_trace_id
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
 logger = logging.getLogger(__name__)
+
+
+class SafeAccessLog(logging.Filter):
+    """Uvicorn 访问日志只保留路径，过滤检索参数中的手机号和取件码。"""
+    def filter(self, record):
+        if isinstance(record.args, tuple) and len(record.args) == 5:
+            client, method, target, version, status = record.args
+            record.args = (client, method, target.partition("?")[0], version, status)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(SafeAccessLog())
 
 
 async def _worker(app: FastAPI):
@@ -46,8 +58,6 @@ async def _worker(app: FastAPI):
 
 
 def create_app(engine=None, enable_worker: bool | None = None) -> FastAPI:
-    if not os.environ.get("CPSMS_JWT_SECRET") and not os.environ.get("PYTEST_CURRENT_TEST"):
-        logger.warning("CPSMS_JWT_SECRET 未设置，正在使用开发默认值；生产环境必须注入强随机密钥")
     app = FastAPI(title="校园快递驿站包裹管理系统 API", version="0.1.0", docs_url="/api/docs")
 
     engine = engine or make_engine(config.DB_URL)
@@ -58,6 +68,7 @@ def create_app(engine=None, enable_worker: bool | None = None) -> FastAPI:
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
         Base.metadata.create_all(engine)
+        check_data_key(engine)
         worker_on = config.WORKER_ENABLED if enable_worker is None else enable_worker
         task = asyncio.create_task(_worker(app)) if worker_on else None
         yield
@@ -70,8 +81,16 @@ def create_app(engine=None, enable_worker: bool | None = None) -> FastAPI:
     @app.middleware("http")
     async def trace_middleware(request: Request, call_next):
         tid = new_trace_id()
+        # 仅允许本机开发使用 HTTP。生产 TLS 可在受信反向代理终止。
+        local = request.client and request.client.host in ("127.0.0.1", "::1")
+        if request.url.scheme != "https" and (config.PRODUCTION or not local):
+            return JSONResponse(status_code=403, content=err("HTTPS_REQUIRED", "请使用 HTTPS 访问"))
         response = await call_next(request)
         response.headers["X-Trace-Id"] = tid
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        if request.url.scheme == "https":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
 
     @app.exception_handler(BizError)
@@ -84,7 +103,7 @@ def create_app(engine=None, enable_worker: bool | None = None) -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     async def validation_error_handler(request: Request, exc: RequestValidationError):
-        return JSONResponse(status_code=422, content=err("VALIDATION_ERROR", "请求参数不合法：" + str(exc.errors())[:200]))
+        return JSONResponse(status_code=422, content=err("VALIDATION_ERROR", "请求参数不合法，请检查必填项和格式"))
 
     # 路由注册（契约路径见 docs/api/openapi.yaml）
     api_prefix = "/api/v1"
@@ -106,3 +125,6 @@ def create_app(engine=None, enable_worker: bool | None = None) -> FastAPI:
             return FileResponse(os.path.join(STATIC_DIR, "index.html"))
 
     return app
+
+
+app = create_app()

@@ -1,5 +1,7 @@
 """请求 DTO（camelCase 别名，与 docs/api/openapi.yaml 契约一致；ADR-0002）。"""
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .security import redact_text
 
 
 def to_camel(s: str) -> str:
@@ -9,6 +11,12 @@ def to_camel(s: str) -> str:
 
 class CamelModel(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    @field_validator("description", "conclusion", "measures", "result", "reason", "type",
+                     "company", "carrier", "post", "time_slot", check_fields=False)
+    @classmethod
+    def redact_notes(cls, value):
+        return redact_text(value) if value else value
 
 
 # M1 账号与权限
@@ -20,7 +28,7 @@ class LoginRequest(CamelModel):
 class UserCreateRequest(CamelModel):
     account: str
     display_name: str
-    phone: str
+    phone: str = Field(pattern=r"^1[3-9]\d{9}$")
     initial_password: str | None = None
     roles: list[str]
 
@@ -36,10 +44,10 @@ class UserStatusRequest(CamelModel):
 
 # M2 入库与库位
 class ParcelRegisterRequest(CamelModel):
-    waybill_no: str
+    waybill_no: str = Field(min_length=1, max_length=64, pattern=r"\S")
     company: str | None = None
     recipient_id: str | None = None
-    recipient_phone: str
+    recipient_phone: str = Field(pattern=r"^1[3-9]\d{9}$")
     size_type: str = Field(pattern="^(SMALL|LARGE)$")
 
 

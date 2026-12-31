@@ -1,7 +1,7 @@
 """业务错误与审计工具（ADR-0007：只追加、与业务事务解耦但补偿记录）。"""
 import logging
 
-from . import models
+from . import models, security
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +23,7 @@ def audit(session, actor_id, actor_role, action, result="SUCCESS",
         session.add(models.AuditLog(
             actor_id=actor_id, actor_role=actor_role, action=action,
             object_type=object_type, object_id=object_id, result=result,
-            ip=ip, detail=detail, trace_id=trace_id,
+            ip=ip, detail=security.redact_text(detail) if detail else None, trace_id=trace_id,
         ))
         session.commit()
     except Exception:

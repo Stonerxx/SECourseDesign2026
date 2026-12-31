@@ -110,7 +110,7 @@ def conclude(db: Session, staff: models.SysUser, ticket_id: str, conclusion: str
     _notify_recipient(db, t, "appeal_concluded", {"ticketNo": t.ticket_no, "conclusion": conclusion})
     db.commit()
     audit(db, staff.user_id, None, "工单结论", "SUCCESS", object_type="appeal_ticket", object_id=ticket_id,
-          detail=f"措施：{measures or '-'}")
+          detail="处理措施已登记")
     return ticket_to_dict(t)
 
 
@@ -180,7 +180,7 @@ def update_exception(db: Session, staff: models.SysUser, exception_id: str,
         e.result = result.strip()
     db.commit()
     audit(db, staff.user_id, None, "异常处理", "SUCCESS", object_type="exception_record",
-          object_id=exception_id, detail=f"结果：{result or '未填写'}")
+          object_id=exception_id, detail="处理结果已更新")
     return exception_to_dict(e)
 
 
@@ -243,7 +243,8 @@ def export_exceptions(db: Session, staff: models.SysUser, exception_type: str | 
         writer.writerow([
             e.exception_id, e.parcel_id, e.appeal_ticket_id or "",
             EXCEPTION_TYPE_CN.get(e.exception_type, e.exception_type),
-            e.related_credential or "", e.measures or "", e.result or "", e.operator_id,
+            "***" if e.related_credential else "", security.redact_text(e.measures or ""),
+            security.redact_text(e.result or ""), e.operator_id,
             e.occurred_at.isoformat(sep=" ", timespec="seconds") if e.occurred_at else "",
         ])
     audit(db, staff.user_id, None, "异常台账导出", "SUCCESS", object_type="exception_record",

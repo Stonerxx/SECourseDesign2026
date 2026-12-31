@@ -8,8 +8,8 @@ from .models import to_iso
 def user_to_dict(u: models.SysUser, roles: list[str] | None = None) -> dict:
     return {
         "userId": u.user_id,
-        "account": u.account,
-        "displayName": u.display_name,
+        "account": security.redact_text(u.account),
+        "displayName": security.redact_text(u.display_name),
         "phoneMasked": security.mask_phone(security.dec_phone(u.phone_enc)),
         "status": u.status,
         "roles": roles if roles is not None else [],
@@ -26,6 +26,7 @@ def location_to_dict(loc: models.Location) -> dict:
     return {
         "locationId": loc.location_id,
         "locationCode": loc.location_code,
+        "locationHint": location_hint(loc),
         "zone": loc.zone,
         "shelf": loc.shelf,
         "layer": loc.layer,
@@ -37,10 +38,13 @@ def location_to_dict(loc: models.Location) -> dict:
     }
 
 
-def _location_hint(loc: models.Location, parcel: models.Parcel) -> str:
+def location_hint(loc: models.Location) -> str:
     """取件指引：大件给暂存区指引（US-03），小件给层内号段指引（US-04）。"""
     if loc.location_type == "BULKY":
-        return f"大件区·地面暂存（{loc.location_code}）"
+        code = loc.location_code.removeprefix("大件区-")
+        if code.isdigit():
+            code = f"地面-{code}"
+        return f"大件区·{code}"
     hint = f"{loc.zone}区-{loc.shelf}架-{loc.layer}层"
     if loc.segment:
         hint += f"·{loc.segment}分区"
@@ -65,7 +69,7 @@ def parcel_to_dict(p: models.Parcel, loc: models.Location | None, viewer_id: str
         "pickupCode": code if p.status in ("SHELVED", "OVERDUE") else None,  # BR-03：未上架不展示
         "currentLocationId": p.current_location_id,
         "locationCode": loc.location_code if loc else None,
-        "locationHint": _location_hint(loc, p) if loc and p.status in ("SHELVED", "OVERDUE") else None,
+        "locationHint": location_hint(loc) if loc and p.status in ("SHELVED", "OVERDUE") else None,
         "storageDeadline": to_iso(p.storage_deadline),
         "inboundAt": to_iso(p.inbound_at),
         "shelvedAt": to_iso(p.shelved_at),
@@ -134,7 +138,7 @@ def exception_to_dict(e: models.ExceptionRecord) -> dict:
         "parcelId": e.parcel_id,
         "appealTicketId": e.appeal_ticket_id,
         "exceptionType": e.exception_type,
-        "relatedCredential": e.related_credential,
+        "relatedCredential": "***" if e.related_credential else None,
         "measures": e.measures,
         "result": e.result,
         "operatorId": e.operator_id,
