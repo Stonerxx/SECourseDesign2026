@@ -24,6 +24,14 @@ def get_config_value(db: Session, key: str, default: str | None = None) -> str:
     return row.config_value
 
 
+def read_positive_int(db: Session, key: str) -> int:
+    """读看板与取件页共用的整数配置。旧库缺少配置时只读默认值。"""
+    value = db.scalar(select(models.SystemConfig.config_value).where(models.SystemConfig.config_key == key))
+    if not value or not value.isdecimal() or len(value) > 7 or not 1 <= int(value) <= 1000000:
+        return int(DEFAULT_CONFIGS[key])
+    return int(value)
+
+
 def list_configs(db: Session) -> list[dict]:
     rows = db.execute(select(models.SystemConfig).order_by(models.SystemConfig.config_key)).scalars().all()
     return [config_to_dict(c) for c in rows]
@@ -31,7 +39,8 @@ def list_configs(db: Session) -> list[dict]:
 
 def put_config(db: Session, operator: models.SysUser, key: str, value: str,
                value_type: str = "string", description: str | None = None) -> dict:
-    if key in ("dashboard.stock_threshold", "dashboard.queue_threshold", "dashboard.refresh_seconds"):
+    if key in ("dashboard.stock_threshold", "dashboard.queue_threshold", "dashboard.refresh_seconds",
+               "station.normal_from"):
         limit = 40 if key == "dashboard.refresh_seconds" else 1000000
         if not value.isdecimal() or len(value) > 7 or not 1 <= int(value) <= limit:
             raise BizError("INVALID_THRESHOLD", f"请输入 1 至 {limit} 的整数", 400)

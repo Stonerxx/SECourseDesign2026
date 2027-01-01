@@ -37,6 +37,16 @@
         <button data-tab="appeals">申诉</button>
         <button data-tab="lookup">换查取件码</button>
       </nav>
+      <aside id="stationLoad" class="station-load hidden" aria-label="驿站排队情况">
+        <div role="status">
+          <strong>驿站排队</strong>
+          <span id="loadLevel"></span>
+          <span id="loadCount"></span>
+          <strong id="loadHint"></strong>
+          <small id="loadTime"></small>
+        </div>
+        <button id="loadRefresh" class="btn sm" type="button" aria-label="刷新排队情况">刷新</button>
+      </aside>
       <div id="tab-myParcels" class="tab"></div>
       <div id="tab-notifications" class="tab hidden"></div>
       <div id="tab-checkout" class="tab hidden"></div>

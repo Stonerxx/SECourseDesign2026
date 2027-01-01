@@ -90,7 +90,66 @@ function showStudentTab(name) {
   ["myParcels", "notifications", "checkout", "authorize", "studentProxy", "appeals", "lookup"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== name));
   clearPickupInfo();
   if (name === "studentProxy") refreshProxyTab("tab-studentProxy");
+  syncStationLoad();
 }
+
+// 取件相关页面共用一个提示区，独立刷新，避免重置正在输入的取件码。
+let loadPoll, loadExpiry, loadRequest;
+
+function renderStationLoad(data, fallback = "暂无有效数据") {
+  clearTimeout(loadExpiry);
+  const sampledAt = Date.parse(data?.snapshotAt);
+  const age = Date.now() - sampledAt;
+  const valid = age >= 0 && age < 60000 && Number.isInteger(data.queueEstimate) &&
+    data.queueEstimate >= 0 && ["空闲", "一般", "繁忙"].includes(data.level);
+  if (valid) {
+    $("stationLoad").dataset.level = data.level;
+    $("loadLevel").textContent = data.level;
+    $("loadCount").textContent = `约 ${data.queueEstimate} 人`;
+    $("loadHint").textContent = data.level === "繁忙" ? data.hint || "" : "";
+    const source = data.source === "manual" ? "现场登记" : "人流采样";
+    const time = new Date(sampledAt).toLocaleTimeString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false });
+    $("loadTime").textContent = `${source} · ${time}`;
+    loadExpiry = setTimeout(() => renderStationLoad(null), 60000 - age);
+  } else {
+    delete $("stationLoad").dataset.level;
+    $("loadLevel").textContent = fallback;
+    $("loadCount").textContent = $("loadHint").textContent = $("loadTime").textContent = "";
+  }
+}
+
+async function syncStationLoad() {
+  clearTimeout(loadPoll);
+  loadRequest?.abort();
+  const visible = !document.hidden && !$("view-student").classList.contains("hidden") &&
+    ["myParcels", "checkout", "lookup"].some(name => !$("tab-" + name).classList.contains("hidden"));
+  $("stationLoad").classList.toggle("hidden", !visible);
+  if (!visible) {
+    loadRequest = null;
+    renderStationLoad(null, "正在查询…");
+    return;
+  }
+  const request = new AbortController();
+  loadRequest = request;
+  $("loadRefresh").disabled = true;
+  const timeout = setTimeout(() => request.abort(), 8000);
+  try {
+    const { data } = await api("GET", "/station/load", null, {}, request.signal);
+    if (loadRequest === request) renderStationLoad(data);
+  } catch {
+    if (loadRequest === request) renderStationLoad(null, "暂时无法获取排队情况");
+  } finally {
+    clearTimeout(timeout);
+    if (loadRequest === request) {
+      loadRequest = null;
+      $("loadRefresh").disabled = false;
+      loadPoll = setTimeout(syncStationLoad, 10000);
+    }
+  }
+}
+
+$("loadRefresh").onclick = syncStationLoad;
+document.addEventListener("visibilitychange", syncStationLoad);
 
 async function refreshStudentTabs() {
   const r = await api("GET", "/my/parcels");

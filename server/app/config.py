@@ -50,5 +50,6 @@ DEFAULT_CONFIGS = {
     "dashboard.refresh_seconds": "30",               # 另预留客户端轮询和网络时间
     "dashboard.stock_threshold": "100",
     "dashboard.queue_threshold": "15",
+    "station.normal_from": "5",                      # 排队人数从此值起显示“一般”
     "notification.retry_max": "3",                   # 通知重试上限
 }

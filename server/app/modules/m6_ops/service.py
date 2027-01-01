@@ -14,7 +14,7 @@ from ...serializers import (location_to_dict, overdue_action_to_dict, parcel_to_
                             shift_to_dict)
 from ...models import IN_STOCK_STATUSES, to_iso
 from ..m3_notify.service import emit, latest_queue
-from ..m7_config.service import get_config_value
+from ..m7_config.service import get_config_value, read_positive_int
 
 
 # ---------------------------------------------------------------- 滞留（US-11/19、BR-16）
@@ -162,14 +162,6 @@ def record_queue(db: Session, manager: models.SysUser, count: int) -> dict:
     return {"queueEstimate": count, "queueObservedAt": to_iso(now)}
 
 
-def _dashboard_config(db: Session, key: str) -> int:
-    name = "dashboard." + key
-    value = db.scalar(select(models.SystemConfig.config_value).where(models.SystemConfig.config_key == name))
-    if not value or not value.isdecimal() or len(value) > 7 or int(value) <= 0:
-        return int(DEFAULT_CONFIGS[name])
-    return int(value)
-
-
 def _latest_metrics(db: Session, now: datetime):
     snap = models.StationLoadSnapshot
     return db.scalar(select(snap).where(snap.source == "dashboard", snap.snapshot_at <= now)
@@ -188,7 +180,7 @@ def refresh_snapshot(db: Session, force: bool = False) -> models.StationLoadSnap
     if not force:
         snap = _latest_metrics(db, now)
         # 兼容旧库中配置的 60 秒，留足前端轮询和传输时间。
-        seconds = min(40, _dashboard_config(db, "refresh_seconds"))
+        seconds = min(40, read_positive_int(db, "dashboard.refresh_seconds"))
         if snap and snap.snapshot_at >= today and now - snap.snapshot_at < timedelta(seconds=seconds):
             return snap
 
@@ -226,8 +218,8 @@ def dashboard_metrics(db: Session) -> dict:
     now = datetime.utcnow()
     traffic = latest_queue(db, now)
     queue = traffic.queue_estimate if traffic else None
-    stock_limit = _dashboard_config(db, "stock_threshold")
-    queue_limit = _dashboard_config(db, "queue_threshold")
+    stock_limit = read_positive_int(db, "dashboard.stock_threshold")
+    queue_limit = read_positive_int(db, "dashboard.queue_threshold")
     total, overdue = snap.in_stock_count, snap.overdue_count
     stock_warning = total > stock_limit
     queue_warning = queue is not None and queue > queue_limit

@@ -1,6 +1,7 @@
 """US-12 错峰取件提示 + US-13 非驿站取件码自助换查 + US-21 实时运营看板 + US-22 员工统计与排班。"""
 from datetime import datetime, timedelta
 
+import pytest
 from sqlalchemy import select
 
 from app import models
@@ -24,6 +25,63 @@ def test_load_hint_when_busy(client, staff, db):
     d = r.json()["data"]
     assert d["level"] == "繁忙"
     assert d["hint"] == "建议错峰取件"
+
+
+@pytest.mark.parametrize("count,level", [
+    (0, "空闲"), (4, "空闲"), (5, "一般"), (15, "一般"), (16, "繁忙"),
+])
+def test_student_load_and_dashboard_use_same_threshold(client, manager, stu1, count, level):
+    observed = client.post("/api/v1/dashboard/queue", json={"queueCount": count}, headers=h(manager))
+    assert observed.status_code == 201
+    load = client.get("/api/v1/station/load", headers=h(stu1)).json()["data"]
+    board = client.get("/api/v1/dashboard/metrics", headers=h(manager)).json()["data"]
+    assert load["queueEstimate"] == board["queueEstimate"] == count
+    assert load["snapshotAt"] == observed.json()["data"]["queueObservedAt"]
+    assert load["source"] == "manual" and load["onSiteCount"] is None
+    assert load["level"] == level
+    assert board["queueWarning"] == (level == "繁忙")
+    assert load.get("hint") == ("建议错峰取件" if level == "繁忙" else None)
+
+
+def test_student_load_reacts_to_config_without_new_sample(client, manager, stu1, db):
+    db.add(models.StationLoadSnapshot(on_site_count=12, queue_estimate=8, source="auto"))
+    db.commit()
+
+    def configure(key, value):
+        return client.put(f"/api/v1/config/{key}", headers=h(manager),
+                          json={"configValue": str(value), "valueType": "integer"})
+
+    def load():
+        return client.get("/api/v1/station/load", headers=h(stu1)).json()["data"]
+
+    assert load()["level"] == "一般" and load()["onSiteCount"] == 12
+    assert configure("station.normal_from", 0).status_code == 400
+    assert configure("station.normal_from", 9).status_code == 200
+    assert load()["level"] == "空闲"
+    assert configure("dashboard.queue_threshold", 8).status_code == 200
+    assert load()["level"] == "一般" and "hint" not in load()
+    assert configure("dashboard.queue_threshold", 7).status_code == 200
+    assert load()["level"] == "繁忙" and load()["hint"] == "建议错峰取件"
+
+
+def test_missing_stale_future_and_inventory_rows_are_not_traffic(client, stu1, db):
+    def assert_no_estimate():
+        data = client.get("/api/v1/station/load", headers=h(stu1)).json()["data"]
+        assert data["level"] == "暂无数据" and data["source"] == "unavailable"
+        assert data["queueEstimate"] is data["onSiteCount"] is data["snapshotAt"] is None
+        assert "hint" not in data
+
+    assert_no_estimate()
+    now = datetime.utcnow()
+    db.add_all([
+        models.StationLoadSnapshot(snapshot_at=now - timedelta(seconds=60), queue_estimate=30),
+        models.StationLoadSnapshot(snapshot_at=now + timedelta(minutes=1), queue_estimate=30),
+        models.StationLoadSnapshot(snapshot_at=now, queue_estimate=30, in_stock_count=30),
+        models.StationLoadSnapshot(snapshot_at=now, source="dashboard", queue_estimate=30),
+        models.StationLoadSnapshot(snapshot_at=now, queue_estimate=-1),
+    ])
+    db.commit()
+    assert_no_estimate()
 
 
 def test_lookup_own_waybill(client, staff, stu1):

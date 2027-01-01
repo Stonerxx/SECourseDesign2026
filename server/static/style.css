@@ -29,6 +29,18 @@ textarea { min-height: 72px; resize: vertical; }
 .tabs button { flex: none; padding: 8px 12px; border: none; background: #e5e7eb; border-radius: 8px 8px 0 0; cursor: pointer; font-size: 14px; }
 .tabs button.active { background: #1d4ed8; color: #fff; }
 
+.station-load { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 12px; border-radius: 12px; background: #fff; font-size: 14px; }
+.station-load [role="status"] { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.station-load small { flex-basis: 100%; color: #52627a; font-variant-numeric: tabular-nums; }
+.station-load :empty { display: none; }
+.station-load button { background: #eff6ff; color: #1d4ed8; }
+#loadLevel { color: #475569; }
+.station-load[data-level] #loadLevel { padding: 2px 9px; font-weight: 600; border-radius: 999px; }
+.station-load[data-level="空闲"] #loadLevel { color: #065f46; background: #d1fae5; }
+.station-load[data-level="一般"] #loadLevel { color: #1e40af; background: #dbeafe; }
+.station-load[data-level="繁忙"] #loadLevel { color: #9a3412; background: #ffedd5; }
+#loadHint { color: #9a3412; }
+
 .tab { background: #fff; border-radius: 0 12px 12px 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .list-item { border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
 .list-item h4 { margin-bottom: 4px; }
