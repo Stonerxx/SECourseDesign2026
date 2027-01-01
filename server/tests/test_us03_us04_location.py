@@ -49,7 +49,7 @@ def test_lookup_and_student_view_follow_current_physical_label_after_move(client
     moved = client.post(f"/api/v1/parcels/{pid}/move", headers=h(staff), json={"locationId": dst.location_id})
     assert moved.status_code == 200
     mine = client.get("/api/v1/my/parcels", headers=h(stu1)).json()["data"]["items"][0]
-    lookup = client.get("/api/v1/parcels/lookup?waybillNo=US04-02", headers=h(stu1)).json()["data"]
+    lookup = client.get("/api/v1/parcels/lookup?query=US04-02", headers=h(stu1)).json()["data"]
     assert mine["locationHint"] == lookup["locationHint"]
     assert "B区-02架-2层" in mine["locationHint"] and "左侧" not in mine["locationHint"]
     assert "按四位号段排序" in mine["locationHint"]

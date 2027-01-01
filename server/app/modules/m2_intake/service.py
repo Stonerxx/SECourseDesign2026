@@ -63,7 +63,8 @@ def duplicate_check(db: Session, waybill_no: str) -> dict:
 
 
 def register(db: Session, operator: models.SysUser, waybill_no: str, company: str | None,
-             recipient_phone: str, size_type: str, recipient_id: str | None) -> dict:
+             recipient_phone: str, size_type: str, recipient_id: str | None,
+             courier_code: str | None = None) -> dict:
     dup = duplicate_check(db, waybill_no)
     if dup["inStock"]:
         raise BizError("DUPLICATE_WAYBILL", f"运单 {waybill_no} 已在库（状态/库位见查重接口）", 409)
@@ -75,7 +76,8 @@ def register(db: Session, operator: models.SysUser, waybill_no: str, company: st
             raise BizError("RECIPIENT_MISMATCH", "收件人账号与手机号不符", 409)
     else:
         recipient = _find_or_create_recipient(db, recipient_phone)
-    p = models.Parcel(waybill_no=waybill_no, company=company, recipient_id=recipient.user_id,
+    p = models.Parcel(waybill_no=waybill_no, company=company, courier_code=courier_code,
+                      recipient_id=recipient.user_id,
                       recipient_phone_enc=security.enc_phone(recipient_phone), size_type=size_type,
                       status="ARRIVED", inbound_at=datetime.utcnow())
     db.add(p)

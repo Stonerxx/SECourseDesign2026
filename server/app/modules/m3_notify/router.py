@@ -16,9 +16,9 @@ def my_parcels(page: int = Query(1, ge=1), size: int = Query(20, ge=1, le=100),
 
 
 @router.get("/parcels/lookup")
-def lookup(waybill_no: str = Query(..., alias="waybillNo"),
+def lookup(query: str = Query(..., min_length=1, max_length=64),
            user=Depends(require_role("student")), db: Session = Depends(get_db)):
-    return ok(service.lookup(db, user, waybill_no))
+    return ok(service.lookup(db, user, query))
 
 
 @router.get("/parcels/{parcel_id}/timeline")

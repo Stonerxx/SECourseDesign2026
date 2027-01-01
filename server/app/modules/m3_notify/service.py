@@ -2,7 +2,7 @@
 import json
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ... import models, security
@@ -93,14 +93,27 @@ def my_parcels(db: Session, user: models.SysUser, page: int, size: int) -> dict:
     return {"total": total, "items": items, "page": page, "size": size}
 
 
-def lookup(db: Session, user: models.SysUser, waybill_no: str) -> dict:
-    """非驿站取件码自助换查（US-13）：只返回本人包裹。"""
+def lookup(db: Session, user: models.SysUser, query: str) -> dict:
+    """非驿站取件码自助换查（US-13，FR-09）：按运单号或快递公司自有码查本人包裹。
+
+    - 只返回本人包裹（越权/未命中一律 404，不泄露他人信息），失败留痕（ADR-0007）；
+    - 命中未上架（ARRIVED）时返回包裹并附"尚未上架"提示，已退回包裹返回退回信息。
+    """
+    q = (query or "").strip()
+    if not q:
+        raise BizError("LOOKUP_QUERY_REQUIRED", "请输入运单号或快递公司码", 400)
     p = db.execute(
-        select(models.Parcel).where(models.Parcel.waybill_no == waybill_no,
-                                    models.Parcel.recipient_id == user.user_id)
-    ).scalar_one_or_none()
+        select(models.Parcel)
+        .where(models.Parcel.recipient_id == user.user_id,
+               or_(models.Parcel.waybill_no == q, models.Parcel.courier_code == q))
+        .order_by(models.Parcel.inbound_at.desc())
+    ).scalars().first()
     if p is None:
-        raise BizError("LOOKUP_NOT_FOUND", "未找到您的包裹：包裹尚未上架或已退回", 404)
+        audit(db, user.user_id, None, "换查", "FAILED", object_type="parcel",
+              detail=f"未命中 q={q}")
+        raise BizError("LOOKUP_NOT_FOUND",
+                       "未找到您的包裹：包裹尚未上架或已退回。建议稍后再试，或携带快递公司通知前往前台咨询",
+                       404)
     loc = db.get(models.Location, p.current_location_id) if p.current_location_id else None
     data = parcel_to_dict(p, loc, viewer_id=user.user_id, show_full_code=True)
     data["hint"] = "包裹尚未上架，请稍后再查" if p.status == "ARRIVED" else None

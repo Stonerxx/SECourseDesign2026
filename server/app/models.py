@@ -78,6 +78,7 @@ class Parcel(Base):
     parcel_id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     waybill_no: Mapped[str] = mapped_column(String(64))
     company: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    courier_code: Mapped[str | None] = mapped_column(String(64), nullable=True)  # 快递公司自有码（US-13，如顺丰四位码）
     recipient_id: Mapped[str] = mapped_column(String(32), ForeignKey("sys_user.user_id"))
     recipient_phone_enc: Mapped[str] = mapped_column(String(255))
     size_type: Mapped[str] = mapped_column(String(16))            # SMALL/LARGE
@@ -97,6 +98,7 @@ class Parcel(Base):
     __table_args__ = (
         Index("uq_parcel_waybill_instock", "waybill_no", unique=True,
               sqlite_where=status.in_(IN_STOCK_STATUSES)),   # 在库范围运单唯一（DB 设计 5.1）
+        Index("ix_parcel_courier_code", "courier_code"),    # US-13 自有码换查
     )
 
 

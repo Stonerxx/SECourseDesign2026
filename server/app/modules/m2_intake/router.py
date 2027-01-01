@@ -20,7 +20,7 @@ def recommend(size_type: str = Query(..., alias="sizeType", pattern="^(SMALL|LAR
 def register(body: schemas.ParcelRegisterRequest,
              _=Depends(require_role(ROLE_STAFF, ROLE_MANAGER)), db: Session = Depends(get_db)):
     data = service.register(db, _, body.waybill_no, body.company, body.recipient_phone,
-                            body.size_type, body.recipient_id)
+                            body.size_type, body.recipient_id, body.courier_code)
     return ok(data, "入库登记成功")
 
 
