@@ -9,7 +9,7 @@ from contextlib import closing
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app import security  # noqa: E402
+from app import security
 
 
 def migrate(source: Path, target: Path, old_secret: str):
