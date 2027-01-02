@@ -55,7 +55,7 @@ uvicorn app.main:app --port 8000   # 访问 http://localhost:8000
 - [x] [`docs/design`](docs/design)：[用例图](docs/design/用例图.md)、[分析模型 v1.0](docs/design/分析模型.md)、[概要设计 v1.0](docs/design/概要设计.md)、[数据库设计 v0.1](docs/design/数据库设计.md)、**[详细设计 v1.0](docs/design/详细设计.md)**、**[部署图 v1.0](docs/design/部署图.md)**
 - [x] [`docs/adr`](docs/adr)：架构决策记录（ADR-0001—0011，选定方案/理由/放弃备选）
 - [x] [`docs/api`](docs/api)：[接口文档 v0.2](docs/api/接口文档.md)、[OpenAPI 契约](docs/api/openapi.yaml)
-- [x] [`docs/process`](docs/process)：[需求变更管理流程](docs/process/需求变更管理流程.md)、**[迭代计划 v1.0](docs/process/迭代计划.md)**、**[设计评审记录](docs/process/设计评审记录.md)**、[冲刺阶段分工方案](docs/process/冲刺阶段分工方案.md)、[风险登记册](docs/process/风险登记册.md)、[M2 收口检查单](docs/process/M2收口检查单.md)、**[项目章程 v1.0](docs/process/项目章程.md)**、[组内贡献度互评表](docs/process/组内贡献度互评表.md)
+- [x] [`docs/process`](docs/process)：[需求变更管理流程](docs/process/需求变更管理流程.md)、**[迭代计划 v1.0](docs/process/迭代计划.md)**、**[设计评审记录](docs/process/设计评审记录.md)**、[冲刺阶段分工方案](docs/process/冲刺阶段分工方案.md)、[风险登记册](docs/process/风险登记册.md)、[M2 收口检查单](docs/process/M2收口检查单.md)、[迭代一回顾](docs/process/迭代回顾-迭代一.md)、**[项目章程 v1.0](docs/process/项目章程.md)**、[组内贡献度互评表](docs/process/组内贡献度互评表.md)
 - [x] [`docs/test`](docs/test)：**[测试计划 v1.0](docs/test/测试计划.md)**（每里程碑测试矩阵 + 故事↔测试对照）
 - [x] [`server`](server)：后端（FastAPI/SQLAlchemy，模块化单体 M1—M7）+ 前端 SPA + 104 条自动化测试 + CI 工作流
 - [x] [`models`](models)：模型源文件（Mermaid .mmd，class/sequence/state/use-case/design 分目录）
