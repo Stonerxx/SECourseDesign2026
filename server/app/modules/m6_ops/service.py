@@ -1,4 +1,4 @@
-"""M6 滞留与看板：滞留清单/批量催取/退回、看板聚合快照、员工统计与排班（《详细设计》3.6；ADR-0009）。"""
+"""滞留处理、看板和排班。"""
 import uuid
 from datetime import date, datetime, timedelta
 
@@ -9,18 +9,14 @@ from sqlalchemy.orm import Session
 from ... import models
 from ...audit import BizError, audit
 from ...config import DEFAULT_CONFIGS
-from ...deps import get_roles
-from ...serializers import (location_to_dict, overdue_action_to_dict, parcel_to_dict,
-                            shift_to_dict)
 from ...models import IN_STOCK_STATUSES, to_iso
+from ...serializers import parcel_to_dict, shift_to_dict
 from ..m3_notify.service import emit, latest_queue
 from ..m7_config.service import get_config_value, read_positive_int
 
 
-# ---------------------------------------------------------------- 滞留（US-11/19、BR-16）
-
 def ensure_overdue(db: Session) -> int:
-    """语义操作：保管期已到的已上架包裹迁入滞留态（EV-03）。"""
+    """把超过保管期的已上架包裹标成滞留。"""
     now = datetime.utcnow()
     rows = db.execute(
         select(models.Parcel).where(models.Parcel.status == "SHELVED",
@@ -93,7 +89,7 @@ def auto_remind_overdue(db: Session, now: datetime | None = None) -> dict:
 
 
 def remind(db: Session, staff: models.SysUser, parcel_ids: list[str]) -> dict:
-    """批量催取：24 小时频控（BR-16），逐条返回结果。"""
+    """批量催取，同一包裹 24 小时内只发一次。"""
     batch_id = uuid.uuid4().hex[:12]
     interval_h = int(get_config_value(db, "overdue.remind_interval_hours", DEFAULT_CONFIGS["overdue.remind_interval_hours"]))
     now = datetime.utcnow()
@@ -123,7 +119,7 @@ def remind(db: Session, staff: models.SysUser, parcel_ids: list[str]) -> dict:
 
 def return_parcel(db: Session, staff: models.SysUser, parcel_id: str, reason: str,
                   carrier: str, handover_no: str) -> dict:
-    """登记退回（BR-18：退回为终态，不可核销）。"""
+    """登记退回。退回后包裹不能再核销。"""
     p = db.execute(select(models.Parcel).where(models.Parcel.parcel_id == parcel_id)).scalar_one_or_none()
     if p is None:
         raise BizError("PARCEL_NOT_FOUND", "包裹不存在", 404)
@@ -151,8 +147,6 @@ def return_parcel(db: Session, staff: models.SysUser, parcel_id: str, reason: st
     loc = old_loc
     return parcel_to_dict(p, loc, show_full_code=True)
 
-
-# ---------------------------------------------------------------- 看板（US-21、ADR-0009）
 
 def record_queue(db: Session, manager: models.SysUser, count: int) -> dict:
     now = datetime.utcnow()
@@ -245,7 +239,7 @@ def dashboard_metrics(db: Session) -> dict:
 
 
 def staff_stats(db: Session) -> dict:
-    """员工操作统计（US-22）：审计日志按人聚合当日/当周处理量。"""
+    """按人统计当天和本周的入库、核销、异常登记次数。"""
     now = datetime.utcnow()
     week0 = now - timedelta(days=now.weekday())
     today0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -255,24 +249,25 @@ def staff_stats(db: Session) -> dict:
         .where(models.SysRole.role_code.in_(["staff", "manager"]))
     ).scalars().all()
     items = []
+    def count_actions(staff_id: str, action: str, since: datetime) -> int:
+        return db.execute(
+            select(func.count()).select_from(models.AuditLog)
+            .where(models.AuditLog.actor_id == staff_id, models.AuditLog.action == action,
+                   models.AuditLog.occurred_at >= since, models.AuditLog.result == "SUCCESS")
+        ).scalar()
+
     for s in staffs:
-        def cnt(action, since):
-            return db.execute(
-                select(func.count()).select_from(models.AuditLog)
-                .where(models.AuditLog.actor_id == s.user_id, models.AuditLog.action == action,
-                       models.AuditLog.occurred_at >= since, models.AuditLog.result == "SUCCESS")
-            ).scalar()
         items.append({
             "staffId": s.user_id, "displayName": s.display_name,
-            "today": {"inbound": cnt("入库", today0), "outbound": cnt("核销", today0),
-                      "exception": cnt("异常登记", today0)},
-            "week": {"inbound": cnt("入库", week0), "outbound": cnt("核销", week0),
-                     "exception": cnt("异常登记", week0)},
+            "today": {"inbound": count_actions(s.user_id, "入库", today0),
+                      "outbound": count_actions(s.user_id, "核销", today0),
+                      "exception": count_actions(s.user_id, "异常登记", today0)},
+            "week": {"inbound": count_actions(s.user_id, "入库", week0),
+                     "outbound": count_actions(s.user_id, "核销", week0),
+                     "exception": count_actions(s.user_id, "异常登记", week0)},
         })
     return {"items": items}
 
-
-# ---------------------------------------------------------------- 排班（US-22）
 
 def create_shift(db: Session, manager: models.SysUser, work_date: str, time_slot: str,
                  staff_id: str, post: str) -> dict:

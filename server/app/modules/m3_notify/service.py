@@ -1,4 +1,4 @@
-"""M3 查询与通知：包裹查询、发件箱、发送/重试、人流（《详细设计》3.3、4.5；ADR-0005/0008）。"""
+"""包裹查询、通知发件箱和驿站人流。"""
 import json
 from datetime import datetime, timedelta
 
@@ -9,11 +9,10 @@ from ... import models, security
 from ...audit import BizError, audit
 from ...config import DEFAULT_CONFIGS
 from ...deps import get_roles
-from ...serializers import location_to_dict, notification_to_dict, parcel_to_dict
 from ...models import to_iso
+from ...serializers import notification_to_dict, parcel_to_dict
 from ..m7_config.service import get_config_value, read_positive_int
 
-# ---------------------------------------------------------------- 通知适配器（ADR-0008）
 
 class MockSmsAdapter:
     """模拟短信渠道：演示用，直接回执送达；生产接入真实网关时替换本类（接口不变）。"""
@@ -36,7 +35,7 @@ ADAPTERS = {"inapp": InAppAdapter(), "sms-mock": MockSmsAdapter()}
 
 def emit(db: Session, parcel: models.Parcel | None, template_code: str, params: dict,
          recipient_id: str | None = None, channel: str = "inapp") -> models.Notification:
-    """在发件箱中写入一条待发送通知，由调用方与业务状态一起提交。"""
+    """写一条待发送通知记录，由调用方提交。"""
     n = models.Notification(
         parcel_id=parcel.parcel_id if parcel else None,
         recipient_id=recipient_id or (parcel.recipient_id if parcel else None),
@@ -49,7 +48,7 @@ def emit(db: Session, parcel: models.Parcel | None, template_code: str, params: 
 
 
 def dispatch_pending(db: Session) -> dict:
-    """工作进程：扫描待发送/可重试通知，适配器发送并回写送达状态（《详细设计》4.5）。"""
+    """扫描待发送或可重试的通知，发送后更新状态。"""
     retry_max = int(get_config_value(db, "notification.retry_max", DEFAULT_CONFIGS["notification.retry_max"]))
     rows = db.execute(
         select(models.Notification).where(
@@ -79,8 +78,6 @@ def dispatch_pending(db: Session) -> dict:
     return {"sent": sent, "failed": failed}
 
 
-# ---------------------------------------------------------------- 查询（M3）
-
 def my_parcels(db: Session, user: models.SysUser, page: int, size: int) -> dict:
     cond = models.Parcel.recipient_id == user.user_id
     total = db.execute(select(func.count()).select_from(models.Parcel).where(cond)).scalar()
@@ -94,10 +91,9 @@ def my_parcels(db: Session, user: models.SysUser, page: int, size: int) -> dict:
 
 
 def lookup(db: Session, user: models.SysUser, query: str) -> dict:
-    """非驿站取件码自助换查（US-13，FR-09）：按运单号或快递公司自有码查本人包裹。
+    """按运单号或快递公司自有码查询本人包裹。
 
-    - 只返回本人包裹（越权/未命中一律 404，不泄露他人信息），失败留痕（ADR-0007）；
-    - 命中未上架（ARRIVED）时返回包裹并附"尚未上架"提示，已退回包裹返回退回信息。
+    只查本人包裹，失败会记录审计日志；未上架或已退回的包裹会返回相应信息。
     """
     q = (query or "").strip()
     if not q:
@@ -121,7 +117,7 @@ def lookup(db: Session, user: models.SysUser, query: str) -> dict:
 
 
 def timeline(db: Session, parcel: models.Parcel, viewer: models.SysUser) -> dict:
-    """包裹全流程时间线（US-18）：合并入库/上架/移位/出库/通知/申诉六类记录。"""
+    """把入库、移位、出库、通知和申诉记录合成一条时间线。"""
     roles = get_roles(db, viewer.user_id)
     if not ({"staff", "manager"} & set(roles)) and parcel.recipient_id != viewer.user_id:
         raise BizError("OWNERSHIP_MISMATCH", "仅收件人本人或驿站工作人员可查看包裹时间线", 403)
