@@ -1,16 +1,17 @@
-"""ORM 模型 —— 17 张表，字段与《数据库设计》v0.1 第 3/4 章一一对应。
-
-枚举取值采用英文编码，与 `docs/api/openapi.yaml` 一致：
-- 包裹状态：IN_TRANSIT/ARRIVED/SHELVED/PICKED_UP/OVERDUE/RETURNED（对应 在途/到件/已上架/已取件/滞留/退回，EV-03）
-- 通知状态：PENDING/SENT/DELIVERED/UNDELIVERED/RETRIED（EV-04）
-- 授权状态：VALID/USED/REVOKED/EXPIRED（EV-05）
-- 工单状态：PENDING/PROCESSING/TO_CONFIRM/CLOSED/REJECTED（EV-06）
-"""
+"""数据库 ORM 模型。"""
 import uuid
-from datetime import datetime, date, timedelta
+from datetime import date, datetime
 
-from sqlalchemy import (String, Integer, Boolean, DateTime, Date, Text, ForeignKey,
-                        UniqueConstraint, Index, select)
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base, EncryptedText
@@ -32,14 +33,14 @@ def to_iso(dt) -> str:
     return str(dt)
 
 
-# ---------------------------------------------------------------- 身份与权限
+# 身份与权限
 
 class SysUser(Base):
     __tablename__ = "sys_user"
     user_id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     account: Mapped[str] = mapped_column(EncryptedText("account", 384), unique=True)
     display_name: Mapped[str] = mapped_column(String(64))
-    phone_enc: Mapped[str] = mapped_column(String(255))          # 手机号密文（NFR-SEC-01）
+    phone_enc: Mapped[str] = mapped_column(String(255))          # 加密后的手机号
     password_hash: Mapped[str] = mapped_column(String(255))
     status: Mapped[str] = mapped_column(String(16), default="ACTIVE")  # ACTIVE/DISABLED
     failed_login_count: Mapped[int] = mapped_column(Integer, default=0)
@@ -68,7 +69,7 @@ class SysUserRole(Base):
     granted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
-# ---------------------------------------------------------------- 包裹与位置
+# 包裹与位置
 
 IN_STOCK_STATUSES = ("ARRIVED", "SHELVED", "OVERDUE")
 
@@ -97,7 +98,7 @@ class Parcel(Base):
 
     __table_args__ = (
         Index("uq_parcel_waybill_instock", "waybill_no", unique=True,
-              sqlite_where=status.in_(IN_STOCK_STATUSES)),   # 在库范围运单唯一（DB 设计 5.1）
+              sqlite_where=status.in_(IN_STOCK_STATUSES)),   # 在库范围内运单号唯一
         Index("ix_parcel_courier_code", "courier_code"),    # US-13 自有码换查
     )
 
@@ -109,7 +110,7 @@ class Location(Base):
     zone: Mapped[str] = mapped_column(String(16))
     shelf: Mapped[str] = mapped_column(String(16))
     layer: Mapped[str] = mapped_column(String(16))
-    segment: Mapped[str | None] = mapped_column(String(16), nullable=True)  # 层内分区/号段指引（US-04）
+    segment: Mapped[str | None] = mapped_column(String(16), nullable=True)  # 层内分区或号段
     location_type: Mapped[str] = mapped_column(String(16))    # SHELF/BULKY/HOLD
     capacity: Mapped[int] = mapped_column(Integer, default=20)
     occupancy: Mapped[int] = mapped_column(Integer, default=0)
@@ -131,7 +132,7 @@ class LocationChange(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
-# ---------------------------------------------------------------- 授权与出库
+# 授权与出库
 
 class PickupAuthorization(Base):
     __tablename__ = "pickup_authorization"
@@ -139,7 +140,7 @@ class PickupAuthorization(Base):
     parcel_id: Mapped[str] = mapped_column(String(32), ForeignKey("parcel.parcel_id"))
     recipient_id: Mapped[str] = mapped_column(String(32), ForeignKey("sys_user.user_id"))
     proxy_id: Mapped[str | None] = mapped_column(String(32), ForeignKey("sys_user.user_id"), nullable=True)
-    code_digest: Mapped[str] = mapped_column(String(128))     # 动态码摘要，不存明文（NFR-SEC-04）
+    code_digest: Mapped[str] = mapped_column(String(128))     # 只存动态码摘要
     valid_from: Mapped[datetime] = mapped_column(DateTime)
     valid_to: Mapped[datetime] = mapped_column(DateTime)
     status: Mapped[str] = mapped_column(String(16), default="VALID")
@@ -163,7 +164,7 @@ class OutboundRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
-# ---------------------------------------------------------------- 通知与模板
+# 通知与模板
 
 class Notification(Base):
     __tablename__ = "notification"
@@ -195,7 +196,7 @@ class NotificationTemplate(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
-# ---------------------------------------------------------------- 异常、申诉与滞留
+# 异常、申诉与滞留
 
 class AppealTicket(Base):
     __tablename__ = "appeal_ticket"
@@ -242,7 +243,7 @@ class OverdueAction(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
-# ---------------------------------------------------------------- 排班、看板、配置与审计
+# 排班、看板、配置与审计
 
 class ShiftSchedule(Base):
     __tablename__ = "shift_schedule"
@@ -264,7 +265,7 @@ class StationLoadSnapshot(Base):
     on_site_count: Mapped[int] = mapped_column(Integer, default=0)
     queue_estimate: Mapped[int] = mapped_column(Integer, default=0)
     source: Mapped[str] = mapped_column(String(32), default="auto")
-    # 详细设计补充：看板聚合指标（ADR-0009 快照承载，只读统计）
+    # 看板聚合指标，随快照一起写入
     in_stock_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     today_inbound_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     today_outbound_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
