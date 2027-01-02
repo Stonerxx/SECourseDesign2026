@@ -1,8 +1,8 @@
 # 校园快递驿站包裹管理系统 (Campus Parcel Station Management System)
 
-> **当前状态（2027-01-01）**：`main @ 50d57d4`，PR #54—#60 已合并，最新 CI 成功，本地 104 条测试通过；`v0.1.0` 已发布。M2（迭代一）已于 2027-01-01 关闭，9 条故事 Issue 全部关闭；M3 还有 5 条、M4 还有 5 条 Issue 未关闭。
+> **当前状态（2027-01-02）**：`main @ baba635`，PR #54—#61 已合并，最新 CI 成功，本地 104 条测试通过；`v0.1.0` 已发布。M2（迭代一）已于 2027-01-01 关闭，9 条故事 Issue 全部关闭；M3 还有 5 条、M4 还有 5 条 Issue 未关闭。
 > **版本**：`v0.1.0` 已发布；`v0.2.0`、`v1.0.0` 待创建　|　CI：[![CI](https://github.com/Stonerxx/SECourseDesign2026/actions/workflows/ci.yml/badge.svg)](https://github.com/Stonerxx/SECourseDesign2026/actions)
-> **下一步**：收口 M3/M4，补 NFR-01 压测、测试报告和 Release，准备答辩材料；进度见 [冲刺阶段分工方案](docs/process/冲刺阶段分工方案.md)，风险见 [风险登记册](docs/process/风险登记册.md)，M2 见 [M2 收口检查单](docs/process/M2收口检查单.md)。
+> **下一步**：收口 M3/M4，补 NFR-01 压测、测试报告和 Release，准备答辩材料；部署复验见[部署验证记录](docs/process/部署验证记录.md)，进度见 [冲刺阶段分工方案](docs/process/冲刺阶段分工方案.md)，风险见 [风险登记册](docs/process/风险登记册.md)，M2 见 [M2 收口检查单](docs/process/M2收口检查单.md)。
 
 ## 📖 项目简介
 本项目旨在为高校快递驿站提供一套轻量级、高效率的**微型仓储管理系统（Mini-WMS）**。系统聚焦于包裹"到件之后"的驿站内部流转环节，通过数字化手段解决取件排队、错拿丢件、滞留件堆积及代取不便等真实痛点。
