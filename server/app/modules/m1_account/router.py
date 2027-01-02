@@ -1,9 +1,9 @@
-"""M1 账号与权限 —— HTTP 层（契约：OpenAPI 3.1 节）。"""
+"""账号与权限接口。"""
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
 from ... import schemas
-from ...deps import ROLE_MANAGER, ROLE_STAFF, get_current_user, get_db, get_roles, require_role
+from ...deps import ROLE_MANAGER, get_current_user, get_db, get_roles, require_role
 from ...serializers import user_to_dict
 from ...web import ok
 from . import service

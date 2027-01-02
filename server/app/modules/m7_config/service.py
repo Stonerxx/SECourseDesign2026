@@ -1,4 +1,4 @@
-"""M7 配置与审计：参数读取（带缓存语义）、变更留痕、审计查询（《详细设计》3.7）。"""
+"""系统参数和审计记录查询。"""
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 

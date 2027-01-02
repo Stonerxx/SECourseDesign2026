@@ -1,4 +1,4 @@
-"""M6 滞留与看板 —— HTTP 层（契约：OpenAPI 3.6 节）。"""
+"""滞留、看板与排班接口。"""
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 

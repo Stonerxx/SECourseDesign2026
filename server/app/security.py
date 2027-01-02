@@ -1,4 +1,4 @@
-"""安全工具：口令慢哈希、JWT 签发/校验、脱敏、动态码摘要（ADR-0004、NFR-SEC-01/02/04）。"""
+"""密码、令牌、加密脱敏和取件码工具。"""
 import base64
 import hashlib
 import hmac
@@ -14,8 +14,6 @@ from cryptography.hazmat.primitives.ciphers.aead import AESSIV
 from . import config
 
 
-# ---------------------------------------------------------------- 口令
-
 def hash_password(plain: str) -> str:
     return bcrypt.hashpw(plain.encode("utf-8"), bcrypt.gensalt(rounds=config.BCRYPT_ROUNDS)).decode("utf-8")
 
@@ -26,8 +24,6 @@ def verify_password(plain: str, hashed: str) -> bool:
     except ValueError:
         return False
 
-
-# ---------------------------------------------------------------- JWT
 
 def create_token(user_id: str, roles: list[str], token_version: int = 0) -> str:
     payload = {
@@ -66,10 +62,8 @@ def dec_phone(enc: str) -> str:
     return decrypt_field("phone", enc)
 
 
-# ---------------------------------------------------------------- 脱敏（NFR-SEC-02）
-
 def mask_phone(phone_enc_plain: str) -> str:
-    """手机号中间四位脱敏：138****1234。输入密文原文，输出脱敏值。"""
+    """隐藏手机号中间四位，例如 138****1234。"""
     p = phone_enc_plain
     if len(p) == 11 and p.isdigit():
         return p[:3] + "****" + p[-4:]
@@ -90,8 +84,6 @@ def mask_pickup_code(code: str) -> str:
     return f"{prefix}-{digits[:1]}***" if sep else "***"
 
 
-# ---------------------------------------------------------------- 动态授权码（NFR-SEC-04）
-
 def generate_auth_code() -> str:
     return "".join(secrets.choice(string.digits) for _ in range(6))
 
@@ -101,10 +93,8 @@ def digest_auth_code(code: str) -> str:
     return hmac.new(salt, code.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
-# ---------------------------------------------------------------- 取件码（《详细设计》4.1）
-
 def generate_pickup_code(location_code: str) -> str:
-    """库位码 + 4 位随机数字：A-03-2-4821；库内查重由调用方执行。"""
+    """用库位码加 4 位随机数生成取件码，查重由调用方处理。"""
     digits = "".join(secrets.choice(string.digits) for _ in range(4))
     return f"{location_code}-{digits}"
 

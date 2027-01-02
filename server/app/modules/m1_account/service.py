@@ -1,4 +1,4 @@
-"""M1 账号与权限：登录认证、令牌、账号维护、RBAC（《详细设计》3.1）。"""
+"""账号登录、令牌和角色管理。"""
 from datetime import datetime, timedelta
 
 from sqlalchemy import delete, func, or_, select
@@ -6,9 +6,9 @@ from sqlalchemy.orm import Session
 
 from ... import models, security
 from ...audit import BizError, audit
+from ...config import DEFAULT_PASSWORD, LOCK_MINUTES, LOCK_THRESHOLD
 from ...deps import get_roles
 from ...serializers import role_to_dict, user_to_dict
-from ...config import DEFAULT_PASSWORD, LOCK_MINUTES, LOCK_THRESHOLD
 
 
 def initial_password_hash(password: str | None = None) -> str:
@@ -30,7 +30,7 @@ def login(db: Session, account: str, password: str, ip: str | None) -> dict:
         raise BizError("ACCOUNT_DISABLED", "账号已停用", 403)
     if not security.verify_password(password, user.password_hash):
         user.failed_login_count += 1
-        if user.failed_login_count >= LOCK_THRESHOLD:        # 连续失败达到阈值后锁定
+        if user.failed_login_count >= LOCK_THRESHOLD:
             user.locked_until = now + timedelta(minutes=LOCK_MINUTES)
             user.failed_login_count = 0
         db.commit()

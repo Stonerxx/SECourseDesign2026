@@ -1,4 +1,4 @@
-"""应用装配：路由注册、统一响应、异常处理、后台工作进程（《详细设计》2.1）。"""
+"""FastAPI 应用装配、异常处理和后台任务。"""
 import asyncio
 import contextlib
 import logging
@@ -40,7 +40,11 @@ logging.getLogger("uvicorn.access").addFilter(SafeAccessLog())
 async def _worker(app: FastAPI):
     """每 5 秒检查通知及看板快照，滞留判定和提醒每分钟执行。"""
     from .modules.m3_notify.service import dispatch_pending
-    from .modules.m6_ops.service import auto_remind_overdue, ensure_overdue, refresh_snapshot
+    from .modules.m6_ops.service import (
+        auto_remind_overdue,
+        ensure_overdue,
+        refresh_snapshot,
+    )
     tick = 0
     while True:
         try:

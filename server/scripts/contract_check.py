@@ -1,4 +1,4 @@
-"""契约一致性检查（ADR-0002 / 评审要求）：实现 app.openapi() 与 docs/api/openapi.yaml 逐操作比对。
+"""检查实现生成的 OpenAPI 与 docs/api/openapi.yaml 是否一致。
 
 检查范围：
 - path / method；

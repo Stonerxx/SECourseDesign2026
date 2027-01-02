@@ -1,9 +1,9 @@
-"""M2 入库与库位 —— HTTP 层（契约：OpenAPI 3.2 节）。"""
+"""包裹入库与库位接口。"""
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from ... import schemas
-from ...deps import ROLE_STAFF, ROLE_MANAGER, get_db, require_role
+from ...deps import ROLE_MANAGER, ROLE_STAFF, get_db, require_role
 from ...web import ok
 from . import service
 
